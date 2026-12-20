@@ -30,7 +30,6 @@ public class AppUserPrincipal implements Serializable {
         return List.of(new SimpleGrantedAuthority("ROLE_USER"));
     }
 
-    @Override
     public String getName() {
         return name == null ? userId.toString() : name;
     }
