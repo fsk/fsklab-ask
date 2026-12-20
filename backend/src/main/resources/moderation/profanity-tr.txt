@@ -1,0 +1,40 @@
+# Yapılandırılabilir Türkçe küfür filtresi için başlangıç listesi.
+# Ek kelimeler EXTRA_PROFANITY_WORDS ortam değişkeniyle virgülle ayrılarak eklenebilir.
+amk
+amina
+amına
+aminakoyim
+aq
+orospu
+orospu cocugu
+orospucocugu
+siktir
+sikeyim
+sikerim
+sikik
+yarrak
+yarak
+götveren
+gotveren
+piç
+pic
+ibne
+pezevenk
+kahpe
+sürtük
+surtuk
+ananı
+anani
+avradını
+yavsak
+yavşak
+oç
+oc
+amcik
+amcık
+gavat
+puşt
+pust
+hıyar
+dalyarak
+siktirgit

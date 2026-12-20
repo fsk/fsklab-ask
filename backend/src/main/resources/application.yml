@@ -1,0 +1,105 @@
+spring:
+  application:
+    name: ask
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5433/ask}
+    username: ${DB_USERNAME:ask}
+    password: ${DB_PASSWORD:ask}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  servlet:
+    multipart:
+      max-file-size: 2MB
+      max-request-size: 3MB
+  session:
+    timeout: 30d
+    cookie:
+      name: ask_session
+      http-only: true
+      same-site: lax
+      secure: ${COOKIE_SECURE:false}
+
+server:
+  port: ${SERVER_PORT:8081}
+  forward-headers-strategy: framework
+  servlet:
+    session:
+      cookie:
+        name: ask_session
+        http-only: true
+        same-site: lax
+        secure: ${COOKIE_SECURE:false}
+  error:
+    include-message: never
+    include-stacktrace: never
+    include-binding-errors: never
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+
+logging:
+  level:
+    root: INFO
+    codes.fsk.ask: INFO
+    org.springframework.security: WARN
+    org.hibernate.SQL: WARN
+
+app:
+  public-base-url: ${PUBLIC_BASE_URL:http://localhost:5174}
+  environment: ${APP_ENV:development}
+  frontend-dir: ${FRONTEND_DIR:}
+  upload-dir: ${UPLOAD_DIR:./data/uploads}
+  cookie-secure: ${COOKIE_SECURE:false}
+  hmac-secret: ${APP_HMAC_SECRET:local-development-hmac-secret-change-me}
+  admin-emails: ${ADMIN_EMAILS:}
+  auth:
+    dev-login-enabled: ${DEV_LOGIN_ENABLED:false}
+  anonymous-session:
+    ttl-days: ${ANONYMOUS_SESSION_TTL_DAYS:180}
+    max-lifetime-days: ${ANONYMOUS_SESSION_MAX_LIFETIME_DAYS:365}
+  retention:
+    enabled: ${RETENTION_ENABLED:true}
+    deleted-conversation-days: ${RETENTION_DELETED_CONVERSATION_DAYS:30}
+    profile-view-days: ${RETENTION_PROFILE_VIEW_DAYS:365}
+    notification-days: ${RETENTION_NOTIFICATION_DAYS:90}
+    resolved-report-days: ${RETENTION_RESOLVED_REPORT_DAYS:180}
+  limits:
+    message-max-length: ${MESSAGE_MAX_LENGTH:1000}
+    message-min-length: 1
+    biography-max-length: 200
+  rate-limit:
+    enabled: ${RATE_LIMIT_ENABLED:true}
+    messages-per-session-per-hour: ${RATE_LIMIT_MESSAGES_PER_SESSION_HOUR:20}
+    messages-per-ip-per-hour: ${RATE_LIMIT_MESSAGES_PER_IP_HOUR:40}
+    reports-per-ip-per-hour: ${RATE_LIMIT_REPORTS_PER_IP_HOUR:10}
+    auth-per-ip-per-hour: ${RATE_LIMIT_AUTH_PER_IP_HOUR:30}
+    views-per-ip-per-minute: ${RATE_LIMIT_VIEWS_PER_IP_MINUTE:120}
+  moderation:
+    profanity-enabled: ${PROFANITY_FILTER_ENABLED:true}
+    profanity-action: ${PROFANITY_ACTION:HOLD}
+    extra-profanity-words: ${EXTRA_PROFANITY_WORDS:}
+    spam-duplicate-window-minutes: ${SPAM_DUPLICATE_WINDOW_MINUTES:10}
+  captcha:
+    enabled: ${CAPTCHA_ENABLED:false}
+    provider: turnstile
+    site-key: ${TURNSTILE_SITE_KEY:}
+    secret-key: ${TURNSTILE_SECRET_KEY:}
+    always-required: ${CAPTCHA_ALWAYS_REQUIRED:false}
+    suspicious-threshold: ${CAPTCHA_SUSPICIOUS_THRESHOLD:8}

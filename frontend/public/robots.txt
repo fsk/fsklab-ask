@@ -1,0 +1,7 @@
+User-agent: *
+Disallow: /panel
+Disallow: /gelen-kutum
+Disallow: /moderasyon
+Disallow: /baslangic
+Disallow: /api/
+Allow: /

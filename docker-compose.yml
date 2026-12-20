@@ -1,0 +1,97 @@
+name: ask
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME:-ask}
+      POSTGRES_USER: ${DB_USERNAME:-ask}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD tanımlanmalıdır}
+    volumes:
+      - ask-postgres:/var/lib/postgresql/data
+    networks:
+      - internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-ask} -d ${DB_NAME:-ask}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    # PostgreSQL is intentionally not published to the host.
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    image: ask-backend:latest
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      DB_URL: jdbc:postgresql://postgres:5432/${DB_NAME:-ask}
+      DB_USERNAME: ${DB_USERNAME:-ask}
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD tanımlanmalıdır}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-https://ask.fsk.codes}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      APP_HMAC_SECRET: ${APP_HMAC_SECRET:?APP_HMAC_SECRET tanımlanmalıdır}
+      ADMIN_EMAILS: ${ADMIN_EMAILS:-}
+      DEV_LOGIN_ENABLED: "false"
+      ANONYMOUS_SESSION_TTL_DAYS: ${ANONYMOUS_SESSION_TTL_DAYS:-180}
+      ANONYMOUS_SESSION_MAX_LIFETIME_DAYS: ${ANONYMOUS_SESSION_MAX_LIFETIME_DAYS:-365}
+      RETENTION_ENABLED: ${RETENTION_ENABLED:-true}
+      RETENTION_DELETED_CONVERSATION_DAYS: ${RETENTION_DELETED_CONVERSATION_DAYS:-30}
+      RETENTION_PROFILE_VIEW_DAYS: ${RETENTION_PROFILE_VIEW_DAYS:-365}
+      RETENTION_NOTIFICATION_DAYS: ${RETENTION_NOTIFICATION_DAYS:-90}
+      RETENTION_RESOLVED_REPORT_DAYS: ${RETENTION_RESOLVED_REPORT_DAYS:-180}
+      MESSAGE_MAX_LENGTH: ${MESSAGE_MAX_LENGTH:-1000}
+      RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED:-true}
+      RATE_LIMIT_MESSAGES_PER_SESSION_HOUR: ${RATE_LIMIT_MESSAGES_PER_SESSION_HOUR:-20}
+      RATE_LIMIT_MESSAGES_PER_IP_HOUR: ${RATE_LIMIT_MESSAGES_PER_IP_HOUR:-40}
+      PROFANITY_FILTER_ENABLED: ${PROFANITY_FILTER_ENABLED:-true}
+      PROFANITY_ACTION: ${PROFANITY_ACTION:-HOLD}
+      EXTRA_PROFANITY_WORDS: ${EXTRA_PROFANITY_WORDS:-}
+      CAPTCHA_ENABLED: ${CAPTCHA_ENABLED:-false}
+      CAPTCHA_ALWAYS_REQUIRED: ${CAPTCHA_ALWAYS_REQUIRED:-false}
+      CAPTCHA_SUSPICIOUS_THRESHOLD: ${CAPTCHA_SUSPICIOUS_THRESHOLD:-8}
+      TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
+      TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
+    volumes:
+      - ask-uploads:/app/uploads
+    networks:
+      - internal
+      - web
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/actuator/health/readiness"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
+
+  nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${APP_BIND_ADDRESS:-127.0.0.1}:${APP_PORT:-8095}:80"
+    volumes:
+      - ./infrastructure/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    networks:
+      - web
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/api/config >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+networks:
+  internal:
+    internal: true
+  web:
+
+volumes:
+  ask-postgres:
+  ask-uploads:

@@ -1,0 +1,13 @@
+{
+  "name": "Ask",
+  "short_name": "Ask",
+  "description": "Sana söyleyemediklerini anonim olarak söylesinler.",
+  "lang": "tr",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f4efe7",
+  "theme_color": "#d94f38",
+  "icons": [
+    { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

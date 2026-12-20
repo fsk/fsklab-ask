@@ -1,0 +1,198 @@
+name: Deploy
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      - name: Backend tests
+        working-directory: backend
+        run: mvn -B -q test
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Frontend tests and build
+        working-directory: frontend
+        run: |
+          npm ci
+          npm test
+          npm run build
+
+  deploy:
+    name: Deploy to server
+    needs: test
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/master'
+    environment:
+      name: production
+      url: ${{ vars.PUBLIC_BASE_URL || 'https://ask.fsk.codes' }}
+    env:
+      SERVER_HOST: ${{ vars.SERVER_HOST }}
+      SERVER_USER: ${{ vars.SERVER_USER }}
+      SERVER_PORT: ${{ vars.SERVER_PORT || '22' }}
+      DEPLOY_PATH: ${{ vars.DEPLOY_PATH || '/opt/fsklab-ask' }}
+      SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+      DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+      APP_HMAC_SECRET: ${{ secrets.APP_HMAC_SECRET }}
+      TURNSTILE_SECRET_KEY: ${{ secrets.TURNSTILE_SECRET_KEY }}
+      APP_ENV: production
+      PUBLIC_BASE_URL: ${{ vars.PUBLIC_BASE_URL || 'https://ask.fsk.codes' }}
+      APP_BIND_ADDRESS: ${{ vars.APP_BIND_ADDRESS || '127.0.0.1' }}
+      APP_PORT: ${{ vars.APP_PORT || '8095' }}
+      COOKIE_SECURE: "true"
+      DB_NAME: ${{ vars.DB_NAME || 'ask' }}
+      DB_USERNAME: ${{ vars.DB_USERNAME || 'ask' }}
+      ADMIN_EMAILS: ${{ vars.ADMIN_EMAILS }}
+      DEV_LOGIN_ENABLED: "false"
+      CAPTCHA_ENABLED: ${{ vars.CAPTCHA_ENABLED || 'false' }}
+      TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate deployment configuration
+        run: |
+          missing=0
+          for name in SERVER_HOST SERVER_USER SSH_PRIVATE_KEY DB_PASSWORD APP_HMAC_SECRET; do
+            if [ -z "${!name}" ]; then
+              echo "::error::$name is missing. Add it under Settings > Secrets and variables > Actions."
+              missing=1
+            fi
+          done
+          if [ "${#APP_HMAC_SECRET}" -lt 32 ]; then
+            echo "::error::APP_HMAC_SECRET must be at least 32 characters."
+            missing=1
+          fi
+          case "$DEPLOY_PATH" in
+            /opt/*) ;;
+            *) echo "::error::DEPLOY_PATH must be inside /opt."; missing=1 ;;
+          esac
+          exit "$missing"
+
+      - name: Configure SSH
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -p "$SERVER_PORT" "$SERVER_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+
+      - name: Package source
+        run: |
+          tar -czf /tmp/fsklab-ask.tar.gz \
+            --exclude='./.git' \
+            --exclude='./node_modules' \
+            --exclude='*/node_modules' \
+            --exclude='*/dist' \
+            --exclude='*/target' \
+            --exclude='./data' \
+            --exclude='./.env' \
+            .
+          test -s /tmp/fsklab-ask.tar.gz
+
+      - name: Upload source and environment
+        run: |
+          ssh_cmd=(ssh -i ~/.ssh/deploy_key -p "$SERVER_PORT" -o BatchMode=yes "$SERVER_USER@$SERVER_HOST")
+          "${ssh_cmd[@]}" "mkdir -p '$DEPLOY_PATH'"
+
+          scp -i ~/.ssh/deploy_key -P "$SERVER_PORT" -o BatchMode=yes \
+            /tmp/fsklab-ask.tar.gz "$SERVER_USER@$SERVER_HOST:$DEPLOY_PATH/fsklab-ask.tar.gz"
+
+          env_file="$(mktemp)"
+          chmod 600 "$env_file"
+          for name in \
+            APP_ENV PUBLIC_BASE_URL APP_BIND_ADDRESS APP_PORT COOKIE_SECURE \
+            APP_HMAC_SECRET DB_NAME DB_USERNAME DB_PASSWORD ADMIN_EMAILS DEV_LOGIN_ENABLED \
+            CAPTCHA_ENABLED TURNSTILE_SITE_KEY TURNSTILE_SECRET_KEY
+          do
+            printf '%s=%s\n' "$name" "${!name:-}" >> "$env_file"
+          done
+          scp -i ~/.ssh/deploy_key -P "$SERVER_PORT" -o BatchMode=yes \
+            "$env_file" "$SERVER_USER@$SERVER_HOST:$DEPLOY_PATH/.env.incoming"
+          rm -f "$env_file"
+
+      - name: Build and start on server
+        run: |
+          ssh -i ~/.ssh/deploy_key -p "$SERVER_PORT" -o BatchMode=yes "$SERVER_USER@$SERVER_HOST" \
+            "DEPLOY_PATH='$DEPLOY_PATH' bash -s" <<'EOF'
+          set -euo pipefail
+          cd "$DEPLOY_PATH"
+
+          test -s fsklab-ask.tar.gz
+          tar -tzf fsklab-ask.tar.gz >/dev/null
+
+          # Keep the previous environment file until the new one is ready.
+          if [ -f .env ] && [ -f .env.incoming ]; then
+            previous_db_password="$(sed -n 's/^DB_PASSWORD=//p' .env | head -n 1)"
+            incoming_db_password="$(sed -n 's/^DB_PASSWORD=//p' .env.incoming | head -n 1)"
+            if [ -n "$previous_db_password" ] && [ "$previous_db_password" != "$incoming_db_password" ] \
+              && docker volume inspect ask_ask-postgres >/dev/null 2>&1; then
+              echo "DB_PASSWORD differs from the password used by the existing database volume. Keeping the existing password."
+              sed -i "s|^DB_PASSWORD=.*|DB_PASSWORD=${previous_db_password}|" .env.incoming
+            fi
+          fi
+
+          release="$DEPLOY_PATH/.release"
+          rm -rf "$release"
+          mkdir -p "$release"
+          tar -xzf fsklab-ask.tar.gz -C "$release"
+          test -f "$release/docker-compose.yml"
+          test -f "$release/backend/Dockerfile"
+
+          rm -rf backend frontend infrastructure .github
+          cp -a "$release"/. .
+          rm -rf "$release" fsklab-ask.tar.gz
+
+          mv -f .env.incoming .env
+          chmod 600 .env
+
+          docker compose -p ask --env-file .env -f docker-compose.yml build
+          docker compose -p ask --env-file .env -f docker-compose.yml up -d --remove-orphans
+          docker compose -p ask --env-file .env -f docker-compose.yml restart nginx
+
+          port="$(sed -n 's/^APP_PORT=//p' .env | head -n 1)"
+          port="${port:-8095}"
+          bind="$(sed -n 's/^APP_BIND_ADDRESS=//p' .env | head -n 1)"
+          bind="${bind:-127.0.0.1}"
+
+          for attempt in $(seq 1 30); do
+            if curl -fsS "http://${bind}:${port}/actuator/health" >/dev/null; then
+              echo "Health check passed on ${bind}:${port}."
+              docker compose -p ask --env-file .env -f docker-compose.yml ps
+              exit 0
+            fi
+            sleep 5
+          done
+
+          echo "Health check failed."
+          docker compose -p ask --env-file .env -f docker-compose.yml ps
+          docker compose -p ask --env-file .env -f docker-compose.yml logs --tail=80 backend nginx
+          exit 1
+          EOF
+
+      - name: Remove SSH key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key

@@ -1,0 +1,11 @@
+node_modules/
+dist/
+target/
+data/
+.env
+*.log
+.DS_Store
+.idea/
+.vscode/
+frontend/node_modules/.tmp/
+*.tsbuildinfo
