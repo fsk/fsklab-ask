@@ -6,9 +6,14 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 
 @Entity
 @Table(name = "profile_settings")
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class ProfileSettings {
 
     public static final String AUTOMATIC_PUBLICATION = "AUTOMATIC_PUBLICATION";
@@ -31,8 +36,6 @@ public class ProfileSettings {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
-    protected ProfileSettings() {}
-
     public ProfileSettings(UUID profileId) {
         Instant now = Instant.now();
         this.profileId = profileId;
@@ -41,11 +44,6 @@ public class ProfileSettings {
         this.createdAt = now;
         this.updatedAt = now;
     }
-
-    public UUID getProfileId() { return profileId; }
-    public String getVisibilityMode() { return visibilityMode; }
-    public boolean isAnonymousMessagesEnabled() { return anonymousMessagesEnabled; }
-    public Instant getUpdatedAt() { return updatedAt; }
 
     public void update(String visibilityMode, boolean anonymousMessagesEnabled) {
         this.visibilityMode = visibilityMode;

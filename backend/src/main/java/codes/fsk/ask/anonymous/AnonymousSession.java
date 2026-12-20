@@ -6,9 +6,14 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 
 @Entity
 @Table(name = "anonymous_sessions")
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class AnonymousSession {
 
     @Id
@@ -26,8 +31,6 @@ public class AnonymousSession {
     @Column(name = "expires_at", nullable = false)
     private Instant expiresAt;
 
-    protected AnonymousSession() {}
-
     public AnonymousSession(String tokenHash, Instant expiresAt) {
         Instant now = Instant.now();
         this.id = UUID.randomUUID();
@@ -36,12 +39,6 @@ public class AnonymousSession {
         this.lastSeenAt = now;
         this.expiresAt = expiresAt;
     }
-
-    public UUID getId() { return id; }
-    public String getTokenHash() { return tokenHash; }
-    public Instant getCreatedAt() { return createdAt; }
-    public Instant getLastSeenAt() { return lastSeenAt; }
-    public Instant getExpiresAt() { return expiresAt; }
 
     public boolean isExpired(Instant now) {
         return !expiresAt.isAfter(now);

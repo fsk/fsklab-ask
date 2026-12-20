@@ -33,8 +33,10 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import lombok.RequiredArgsConstructor;
 
 @RestController
+@RequiredArgsConstructor
 public class AdminController {
 
     private final CurrentUser currentUser;
@@ -47,22 +49,6 @@ public class AdminController {
     private final ReportRepository reports;
     private final ConversationService conversationService;
     private final ProfileRepository profiles;
-
-    public AdminController(CurrentUser currentUser, UserRepository users, AnonymousSessionRepository anonymousSessions,
-                           MessageRepository messages, ConversationRepository conversations, ShareEventRepository shares,
-                           UserActivityRepository activity, ReportRepository reports,
-                           ConversationService conversationService, ProfileRepository profiles) {
-        this.currentUser = currentUser;
-        this.users = users;
-        this.anonymousSessions = anonymousSessions;
-        this.messages = messages;
-        this.conversations = conversations;
-        this.shares = shares;
-        this.activity = activity;
-        this.reports = reports;
-        this.conversationService = conversationService;
-        this.profiles = profiles;
-    }
 
     public record ReportView(UUID id, UUID conversationId, UUID messageId, String reason, String details,
                              String reporterType, String status, String resolutionNote, Instant createdAt,

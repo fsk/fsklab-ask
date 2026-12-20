@@ -12,19 +12,16 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseCookie;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import lombok.RequiredArgsConstructor;
 
 @Service
+@RequiredArgsConstructor
 public class AnonymousSessionService {
 
     public static final String COOKIE_NAME = "ask_anon";
 
     private final AnonymousSessionRepository repository;
     private final AppProperties properties;
-
-    public AnonymousSessionService(AnonymousSessionRepository repository, AppProperties properties) {
-        this.repository = repository;
-        this.properties = properties;
-    }
 
     @Transactional
     public Optional<AnonymousSession> resolve(HttpServletRequest request) {

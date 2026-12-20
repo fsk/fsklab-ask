@@ -6,9 +6,14 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 
 @Entity
 @Table(name = "users")
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class UserAccount {
 
     @Id
@@ -44,8 +49,6 @@ public class UserAccount {
     @Column(name = "password_hash", length = 100)
     private String passwordHash;
 
-    protected UserAccount() {}
-
     public UserAccount(String googleSubject, String email, String name, String pictureUrl) {
         Instant now = Instant.now();
         this.id = UUID.randomUUID();
@@ -57,19 +60,6 @@ public class UserAccount {
         this.updatedAt = now;
         this.lastActiveAt = now;
     }
-
-    public UUID getId() { return id; }
-    public String getGoogleSubject() { return googleSubject; }
-    public String getEmail() { return email; }
-    public String getName() { return name; }
-    public String getPictureUrl() { return pictureUrl; }
-    public String getRole() { return role; }
-    public Instant getCreatedAt() { return createdAt; }
-    public Instant getUpdatedAt() { return updatedAt; }
-    public Instant getLastActiveAt() { return lastActiveAt; }
-    public Instant getDeletedAt() { return deletedAt; }
-
-    public String getPasswordHash() { return passwordHash; }
 
     public void setPasswordHash(String passwordHash) {
         this.passwordHash = passwordHash;

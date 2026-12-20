@@ -39,8 +39,10 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import lombok.RequiredArgsConstructor;
 
 @RestController
+@RequiredArgsConstructor
 public class AnalyticsController {
 
     private static final Set<String> SHARE_TYPES = Set.of(
@@ -63,24 +65,6 @@ public class AnalyticsController {
     private final RateLimiter rateLimiter;
     private final AppProperties properties;
     private final codes.fsk.ask.profile.ProfileRepository profileRepository;
-
-    public AnalyticsController(ProfileViewRepository views, ShareEventRepository shares, ProfileService profiles,
-                               ConversationRepository conversations, BlockedSenderRepository blocked,
-                               NotificationRepository notifications, AnonymousSessionService anonymousSessions,
-                               CurrentUser currentUser, RateLimiter rateLimiter, AppProperties properties,
-                               codes.fsk.ask.profile.ProfileRepository profileRepository) {
-        this.profileRepository = profileRepository;
-        this.views = views;
-        this.shares = shares;
-        this.profiles = profiles;
-        this.conversations = conversations;
-        this.blocked = blocked;
-        this.notifications = notifications;
-        this.anonymousSessions = anonymousSessions;
-        this.currentUser = currentUser;
-        this.rateLimiter = rateLimiter;
-        this.properties = properties;
-    }
 
     public record ShareRequest(String username, UUID conversationId, String shareType, String format, String theme, String channel) {}
 

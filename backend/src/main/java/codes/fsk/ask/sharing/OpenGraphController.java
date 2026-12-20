@@ -25,8 +25,10 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import lombok.RequiredArgsConstructor;
 
 @Controller
+@RequiredArgsConstructor
 public class OpenGraphController {
 
     private static final Pattern PROFILE = Pattern.compile("^/([A-Za-z0-9_]{3,30})/?$");
@@ -39,16 +41,6 @@ public class OpenGraphController {
     private final ConversationRepository conversations;
     private final MessageRepository messages;
     private final OgImageRenderer renderer;
-
-    public OpenGraphController(AppProperties properties, ProfileRepository profiles,
-                               ConversationRepository conversations, MessageRepository messages,
-                               OgImageRenderer renderer) {
-        this.properties = properties;
-        this.profiles = profiles;
-        this.conversations = conversations;
-        this.messages = messages;
-        this.renderer = renderer;
-    }
 
     @GetMapping("/api/og/default.png")
     public ResponseEntity<byte[]> defaultImage() {

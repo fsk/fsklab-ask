@@ -10,23 +10,20 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 @Service
+@RequiredArgsConstructor
+@Slf4j
 public class CaptchaService {
 
-    private static final Logger log = LoggerFactory.getLogger(CaptchaService.class);
     private static final URI VERIFY_URI = URI.create("https://challenges.cloudflare.com/turnstile/v0/siteverify");
 
     private final AppProperties properties;
     private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
-
-    public CaptchaService(AppProperties properties) {
-        this.properties = properties;
-    }
 
     public boolean required(boolean suspicious) {
         AppProperties.Captcha captcha = properties.captcha();

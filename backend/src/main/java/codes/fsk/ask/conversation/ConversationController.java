@@ -18,17 +18,14 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import lombok.RequiredArgsConstructor;
 
 @RestController
+@RequiredArgsConstructor
 public class ConversationController {
 
     private final ConversationService service;
     private final CurrentUser currentUser;
-
-    public ConversationController(ConversationService service, CurrentUser currentUser) {
-        this.service = service;
-        this.currentUser = currentUser;
-    }
 
     @GetMapping("/api/public/profiles/{username}/conversations")
     public Page<ConversationView> publicFeed(@PathVariable String username,

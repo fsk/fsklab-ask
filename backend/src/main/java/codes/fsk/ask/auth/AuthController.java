@@ -29,8 +29,10 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import lombok.RequiredArgsConstructor;
 
 @RestController
+@RequiredArgsConstructor
 public class AuthController {
 
     private final CurrentUser currentUser;
@@ -41,18 +43,6 @@ public class AuthController {
     private final AppProperties properties;
     private final codes.fsk.ask.security.RateLimiter rateLimiter;
     private final SecurityContextRepository contextRepository = new HttpSessionSecurityContextRepository();
-
-    public AuthController(CurrentUser currentUser, UserRepository users, ProfileRepository profiles,
-                          ProfileService profileService, AccountService accounts, AppProperties properties,
-                          codes.fsk.ask.security.RateLimiter rateLimiter) {
-        this.currentUser = currentUser;
-        this.users = users;
-        this.profiles = profiles;
-        this.profileService = profileService;
-        this.accounts = accounts;
-        this.properties = properties;
-        this.rateLimiter = rateLimiter;
-    }
 
     public record DevLoginRequest(@NotBlank String email, String name) {}
 

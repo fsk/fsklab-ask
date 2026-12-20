@@ -6,9 +6,14 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 
 @Entity
 @Table(name = "messages")
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Message {
 
     public static final String ANONYMOUS = "ANONYMOUS";
@@ -48,8 +53,6 @@ public class Message {
     @Column(name = "approved_at")
     private Instant approvedAt;
 
-    protected Message() {}
-
     public Message(UUID conversationId, String senderType, String content, String moderationStatus,
                    boolean flagged, int position) {
         Instant now = Instant.now();
@@ -66,17 +69,6 @@ public class Message {
             this.approvedAt = now;
         }
     }
-
-    public UUID getId() { return id; }
-    public UUID getConversationId() { return conversationId; }
-    public String getSenderType() { return senderType; }
-    public String getContent() { return content; }
-    public String getModerationStatus() { return moderationStatus; }
-    public boolean isFlagged() { return flagged; }
-    public int getPosition() { return position; }
-    public Instant getCreatedAt() { return createdAt; }
-    public Instant getUpdatedAt() { return updatedAt; }
-    public Instant getApprovedAt() { return approvedAt; }
 
     public boolean isApproved() { return APPROVED.equals(moderationStatus); }
     public boolean isPending() { return PENDING.equals(moderationStatus); }

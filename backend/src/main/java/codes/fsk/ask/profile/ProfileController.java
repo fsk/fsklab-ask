@@ -21,17 +21,14 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
+import lombok.RequiredArgsConstructor;
 
 @RestController
+@RequiredArgsConstructor
 public class ProfileController {
 
     private final ProfileService profiles;
     private final CurrentUser currentUser;
-
-    public ProfileController(ProfileService profiles, CurrentUser currentUser) {
-        this.profiles = profiles;
-        this.currentUser = currentUser;
-    }
 
     @GetMapping("/api/public/profiles/search")
     public List<SearchResult> search(@RequestParam(name = "q", defaultValue = "") String query) {

@@ -7,17 +7,15 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
+import lombok.RequiredArgsConstructor;
 
 @Controller
+@RequiredArgsConstructor
 public class SpaController {
 
     private static final MediaType HTML = new MediaType(MediaType.TEXT_HTML, StandardCharsets.UTF_8);
 
     private final OpenGraphController openGraph;
-
-    public SpaController(OpenGraphController openGraph) {
-        this.openGraph = openGraph;
-    }
 
     @GetMapping(value = {
             "/",

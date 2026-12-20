@@ -22,8 +22,10 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import lombok.RequiredArgsConstructor;
 
 @RestController
+@RequiredArgsConstructor
 public class ReportController {
 
     private static final Set<String> REASONS = Set.of("SPAM", "HARASSMENT", "HATE", "SEXUAL", "PERSONAL_INFO", "VIOLENCE", "OTHER");
@@ -37,20 +39,6 @@ public class ReportController {
     private final RateLimiter rateLimiter;
     private final AppProperties properties;
     private final ContentModerationService moderation;
-
-    public ReportController(ReportRepository reports, ConversationRepository conversations, MessageRepository messages,
-                            ProfileRepository profiles, AnonymousSessionService anonymousSessions, CurrentUser currentUser,
-                            RateLimiter rateLimiter, AppProperties properties, ContentModerationService moderation) {
-        this.reports = reports;
-        this.conversations = conversations;
-        this.messages = messages;
-        this.profiles = profiles;
-        this.anonymousSessions = anonymousSessions;
-        this.currentUser = currentUser;
-        this.rateLimiter = rateLimiter;
-        this.properties = properties;
-        this.moderation = moderation;
-    }
 
     public record ReportRequest(UUID conversationId, UUID messageId, String reason, String details) {}
 

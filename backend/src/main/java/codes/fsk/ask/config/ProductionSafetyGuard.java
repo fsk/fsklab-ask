@@ -1,23 +1,18 @@
 package codes.fsk.ask.config;
 
 import jakarta.annotation.PostConstruct;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 @Component
+@RequiredArgsConstructor
+@Slf4j
 public class ProductionSafetyGuard {
-
-    private static final Logger log = LoggerFactory.getLogger(ProductionSafetyGuard.class);
 
     private final AppProperties properties;
     private final Environment environment;
-
-    public ProductionSafetyGuard(AppProperties properties, Environment environment) {
-        this.properties = properties;
-        this.environment = environment;
-    }
 
     @PostConstruct
     public void verify() {

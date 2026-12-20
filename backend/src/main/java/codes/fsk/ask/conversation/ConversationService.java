@@ -43,8 +43,10 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import lombok.RequiredArgsConstructor;
 
 @Service
+@RequiredArgsConstructor
 public class ConversationService {
 
     public static final Map<String, String> CATEGORIES = new LinkedHashMap<>();
@@ -75,26 +77,6 @@ public class ConversationService {
     private final CaptchaService captcha;
     private final CurrentUser currentUser;
     private final AppProperties properties;
-
-    public ConversationService(ConversationRepository conversations, MessageRepository messages,
-                               ProfileRepository profiles, ProfileService profileService,
-                               AnonymousSessionService anonymousSessions, BlockedSenderRepository blockedSenders,
-                               NotificationRepository notifications, ContentModerationService moderation,
-                               RateLimiter rateLimiter, CaptchaService captcha, CurrentUser currentUser,
-                               AppProperties properties) {
-        this.conversations = conversations;
-        this.messages = messages;
-        this.profiles = profiles;
-        this.profileService = profileService;
-        this.anonymousSessions = anonymousSessions;
-        this.blockedSenders = blockedSenders;
-        this.notifications = notifications;
-        this.moderation = moderation;
-        this.rateLimiter = rateLimiter;
-        this.captcha = captcha;
-        this.currentUser = currentUser;
-        this.properties = properties;
-    }
 
     @Transactional
     public SubmissionResult submit(String username, SubmitRequest request, HttpServletRequest httpRequest,

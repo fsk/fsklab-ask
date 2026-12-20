@@ -12,16 +12,14 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import lombok.RequiredArgsConstructor;
 
 @Component
+@RequiredArgsConstructor
 public class RateLimiter {
 
     private final Map<String, Deque<Instant>> windows = new ConcurrentHashMap<>();
     private final AppProperties properties;
-
-    public RateLimiter(AppProperties properties) {
-        this.properties = properties;
-    }
 
     public String clientKey(HttpServletRequest request) {
         String ip = request.getRemoteAddr();

@@ -19,8 +19,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
+import lombok.RequiredArgsConstructor;
 
 @Service
+@RequiredArgsConstructor
 public class ProfileService {
 
     public static final String DEFAULT_PROMPT = "Bana anonim olarak bir şey sor...";
@@ -37,19 +39,6 @@ public class ProfileService {
     private final ContentModerationService moderation;
     private final CurrentUser currentUser;
     private final AppProperties properties;
-
-    public ProfileService(ProfileRepository profiles, ProfileSettingsRepository settings, UserRepository users,
-                          ConversationRepository conversations, AvatarStorageService avatars,
-                          ContentModerationService moderation, CurrentUser currentUser, AppProperties properties) {
-        this.profiles = profiles;
-        this.settings = settings;
-        this.users = users;
-        this.conversations = conversations;
-        this.avatars = avatars;
-        this.moderation = moderation;
-        this.currentUser = currentUser;
-        this.properties = properties;
-    }
 
     public record Availability(boolean available, String reason) {}
 

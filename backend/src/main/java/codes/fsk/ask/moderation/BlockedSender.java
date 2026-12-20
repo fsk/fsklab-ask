@@ -6,9 +6,14 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 
 @Entity
 @Table(name = "blocked_senders")
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class BlockedSender {
 
     @Id
@@ -26,8 +31,6 @@ public class BlockedSender {
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
-    protected BlockedSender() {}
-
     public BlockedSender(UUID profileId, UUID anonymousSessionId, UUID sourceConversationId) {
         this.id = UUID.randomUUID();
         this.profileId = profileId;
@@ -35,10 +38,4 @@ public class BlockedSender {
         this.sourceConversationId = sourceConversationId;
         this.createdAt = Instant.now();
     }
-
-    public UUID getId() { return id; }
-    public UUID getProfileId() { return profileId; }
-    public UUID getAnonymousSessionId() { return anonymousSessionId; }
-    public UUID getSourceConversationId() { return sourceConversationId; }
-    public Instant getCreatedAt() { return createdAt; }
 }

@@ -7,9 +7,14 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 
 @Entity
 @Table(name = "profiles")
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Profile {
 
     @Id
@@ -45,8 +50,6 @@ public class Profile {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
-    protected Profile() {}
-
     public Profile(UUID userId, String username, String displayName, String avatarUrl, String avatarSource,
                    String biography, String questionPrompt) {
         Instant now = Instant.now();
@@ -61,18 +64,6 @@ public class Profile {
         this.createdAt = now;
         this.updatedAt = now;
     }
-
-    public UUID getId() { return id; }
-    public UUID getUserId() { return userId; }
-    public String getUsername() { return username; }
-    public String getUsernameNormalized() { return usernameNormalized; }
-    public String getDisplayName() { return displayName; }
-    public String getAvatarUrl() { return avatarUrl; }
-    public String getAvatarSource() { return avatarSource; }
-    public String getBiography() { return biography; }
-    public String getQuestionPrompt() { return questionPrompt; }
-    public Instant getCreatedAt() { return createdAt; }
-    public Instant getUpdatedAt() { return updatedAt; }
 
     public void setUsername(String username) {
         this.username = username;

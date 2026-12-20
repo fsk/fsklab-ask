@@ -6,9 +6,14 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 
 @Entity
 @Table(name = "conversations")
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Conversation {
 
     public static final String PENDING = "PENDING";
@@ -67,8 +72,6 @@ public class Conversation {
     @Column(name = "last_activity_at", nullable = false)
     private Instant lastActivityAt;
 
-    protected Conversation() {}
-
     public Conversation(UUID profileId, UUID anonymousSessionId, String category) {
         Instant now = Instant.now();
         this.id = UUID.randomUUID();
@@ -80,24 +83,6 @@ public class Conversation {
         this.updatedAt = now;
         this.lastActivityAt = now;
     }
-
-    public UUID getId() { return id; }
-    public UUID getProfileId() { return profileId; }
-    public UUID getAnonymousSessionId() { return anonymousSessionId; }
-    public String getCategory() { return category; }
-    public String getStatus() { return status; }
-    public boolean isPinned() { return pinned; }
-    public Instant getPinnedAt() { return pinnedAt; }
-    public boolean isClosed() { return closed; }
-    public Instant getClosedAt() { return closedAt; }
-    public String getClosedBy() { return closedBy; }
-    public boolean isOwnerReplied() { return ownerReplied; }
-    public Instant getPublishedAt() { return publishedAt; }
-    public Instant getHiddenAt() { return hiddenAt; }
-    public Instant getDeletedAt() { return deletedAt; }
-    public Instant getCreatedAt() { return createdAt; }
-    public Instant getUpdatedAt() { return updatedAt; }
-    public Instant getLastActivityAt() { return lastActivityAt; }
 
     public boolean isDeleted() { return DELETED.equals(status); }
     public boolean isHidden() { return HIDDEN.equals(status); }

@@ -17,22 +17,16 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import lombok.RequiredArgsConstructor;
 
 @Service
+@RequiredArgsConstructor
 public class AccountService {
 
     private final UserRepository users;
     private final ProfileRepository profiles;
     private final UserActivityRepository activity;
     private final AppProperties properties;
-
-    public AccountService(UserRepository users, ProfileRepository profiles,
-                          UserActivityRepository activity, AppProperties properties) {
-        this.users = users;
-        this.profiles = profiles;
-        this.activity = activity;
-        this.properties = properties;
-    }
 
     private final PasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
     private final String dummyHash = passwordEncoder.encode(UUID.randomUUID().toString());

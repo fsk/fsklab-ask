@@ -6,9 +6,14 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 
 @Entity
 @Table(name = "reports")
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Report {
 
     @Id
@@ -44,8 +49,6 @@ public class Report {
     @Column(name = "resolved_at")
     private Instant resolvedAt;
 
-    protected Report() {}
-
     public Report(UUID conversationId, UUID messageId, String reason, String details, String reporterType) {
         Instant now = Instant.now();
         this.id = UUID.randomUUID();
@@ -58,18 +61,6 @@ public class Report {
         this.createdAt = now;
         this.updatedAt = now;
     }
-
-    public UUID getId() { return id; }
-    public UUID getConversationId() { return conversationId; }
-    public UUID getMessageId() { return messageId; }
-    public String getReason() { return reason; }
-    public String getDetails() { return details; }
-    public String getReporterType() { return reporterType; }
-    public String getStatus() { return status; }
-    public String getResolutionNote() { return resolutionNote; }
-    public Instant getCreatedAt() { return createdAt; }
-    public Instant getUpdatedAt() { return updatedAt; }
-    public Instant getResolvedAt() { return resolvedAt; }
 
     public void resolve(String status, String note) {
         Instant now = Instant.now();

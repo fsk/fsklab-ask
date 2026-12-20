@@ -7,17 +7,14 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.http.CacheControl;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+import lombok.RequiredArgsConstructor;
 
 @Configuration
+@RequiredArgsConstructor
 public class StaticResourceConfig implements WebMvcConfigurer {
 
     private final AppProperties properties;
     private final AvatarStorageService avatars;
-
-    public StaticResourceConfig(AppProperties properties, AvatarStorageService avatars) {
-        this.properties = properties;
-        this.avatars = avatars;
-    }
 
     @Override
     public void addResourceHandlers(ResourceHandlerRegistry registry) {

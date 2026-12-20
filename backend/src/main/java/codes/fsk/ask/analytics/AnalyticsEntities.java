@@ -8,14 +8,20 @@ import jakarta.persistence.Table;
 import java.io.Serializable;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.util.Objects;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.AllArgsConstructor;
+import lombok.EqualsAndHashCode;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 
 public final class AnalyticsEntities {
     private AnalyticsEntities() {}
 
     @Entity
     @Table(name = "profile_views")
+    @Getter
+    @NoArgsConstructor(access = AccessLevel.PROTECTED)
     public static class ProfileView {
         @Id
         private UUID id;
@@ -32,8 +38,6 @@ public final class AnalyticsEntities {
         @Column(name = "created_at", nullable = false)
         private Instant createdAt;
 
-        protected ProfileView() {}
-
         public ProfileView(UUID profileId, String viewerHash, LocalDate viewedOn) {
             this.id = UUID.randomUUID();
             this.profileId = profileId;
@@ -41,13 +45,12 @@ public final class AnalyticsEntities {
             this.viewedOn = viewedOn;
             this.createdAt = Instant.now();
         }
-
-        public UUID getId() { return id; }
-        public UUID getProfileId() { return profileId; }
     }
 
     @Entity
     @Table(name = "share_events")
+    @Getter
+    @NoArgsConstructor(access = AccessLevel.PROTECTED)
     public static class ShareEvent {
         @Id
         private UUID id;
@@ -73,8 +76,6 @@ public final class AnalyticsEntities {
         @Column(name = "created_at", nullable = false)
         private Instant createdAt;
 
-        protected ShareEvent() {}
-
         public ShareEvent(UUID profileId, UUID conversationId, String shareType, String format, String theme, String channel) {
             this.id = UUID.randomUUID();
             this.profileId = profileId;
@@ -85,37 +86,23 @@ public final class AnalyticsEntities {
             this.channel = channel;
             this.createdAt = Instant.now();
         }
-
-        public UUID getId() { return id; }
     }
 
+    @Getter
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @EqualsAndHashCode
     public static class UserActivityId implements Serializable {
         private UUID userId;
         private LocalDate activityOn;
-
-        public UserActivityId() {}
-
-        public UserActivityId(UUID userId, LocalDate activityOn) {
-            this.userId = userId;
-            this.activityOn = activityOn;
-        }
-
-        @Override
-        public boolean equals(Object o) {
-            if (this == o) return true;
-            if (!(o instanceof UserActivityId that)) return false;
-            return Objects.equals(userId, that.userId) && Objects.equals(activityOn, that.activityOn);
-        }
-
-        @Override
-        public int hashCode() {
-            return Objects.hash(userId, activityOn);
-        }
     }
 
     @Entity
     @Table(name = "user_activity")
     @IdClass(UserActivityId.class)
+    @Getter
+    @NoArgsConstructor(access = AccessLevel.PROTECTED)
+    @AllArgsConstructor
     public static class UserActivity {
         @Id
         @Column(name = "user_id")
@@ -124,15 +111,5 @@ public final class AnalyticsEntities {
         @Id
         @Column(name = "activity_on")
         private LocalDate activityOn;
-
-        protected UserActivity() {}
-
-        public UserActivity(UUID userId, LocalDate activityOn) {
-            this.userId = userId;
-            this.activityOn = activityOn;
-        }
-
-        public UUID getUserId() { return userId; }
-        public LocalDate getActivityOn() { return activityOn; }
     }
 }

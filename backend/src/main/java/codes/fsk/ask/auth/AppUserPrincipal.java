@@ -6,29 +6,21 @@ import java.util.List;
 import java.util.UUID;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import lombok.AccessLevel;
+import lombok.AllArgsConstructor;
+import lombok.Getter;
 
+@Getter
+@AllArgsConstructor
 public class AppUserPrincipal implements Serializable {
 
     private final UUID userId;
     private final boolean admin;
+    @Getter(AccessLevel.NONE)
     private final String name;
-
-    public AppUserPrincipal(UUID userId, boolean admin, String name) {
-        this.userId = userId;
-        this.admin = admin;
-        this.name = name;
-    }
 
     public static AppUserPrincipal of(UUID userId, boolean admin, String name) {
         return new AppUserPrincipal(userId, admin, name);
-    }
-
-    public UUID getUserId() {
-        return userId;
-    }
-
-    public boolean isAdmin() {
-        return admin;
     }
 
     public Collection<? extends GrantedAuthority> getAuthorities() {
@@ -38,6 +30,7 @@ public class AppUserPrincipal implements Serializable {
         return List.of(new SimpleGrantedAuthority("ROLE_USER"));
     }
 
+    @Override
     public String getName() {
         return name == null ? userId.toString() : name;
     }

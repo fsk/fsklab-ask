@@ -6,9 +6,14 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 
 @Entity
 @Table(name = "notifications")
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Notification {
 
     @Id
@@ -29,8 +34,6 @@ public class Notification {
     @Column(name = "read_at")
     private Instant readAt;
 
-    protected Notification() {}
-
     public Notification(UUID userId, String type, UUID conversationId) {
         this.id = UUID.randomUUID();
         this.userId = userId;
@@ -38,13 +41,6 @@ public class Notification {
         this.conversationId = conversationId;
         this.createdAt = Instant.now();
     }
-
-    public UUID getId() { return id; }
-    public UUID getUserId() { return userId; }
-    public String getType() { return type; }
-    public UUID getConversationId() { return conversationId; }
-    public Instant getCreatedAt() { return createdAt; }
-    public Instant getReadAt() { return readAt; }
 
     public void markRead() {
         if (readAt == null) {

@@ -1,8 +1,10 @@
 package codes.fsk.ask.common;
 
 import java.util.Map;
+import lombok.Getter;
 import org.springframework.http.HttpStatus;
 
+@Getter
 public class ApiException extends RuntimeException {
 
     private final HttpStatus status;
@@ -18,18 +20,6 @@ public class ApiException extends RuntimeException {
         this.status = status;
         this.code = code;
         this.fields = fields == null ? Map.of() : fields;
-    }
-
-    public HttpStatus getStatus() {
-        return status;
-    }
-
-    public String getCode() {
-        return code;
-    }
-
-    public Map<String, String> getFields() {
-        return fields;
     }
 
     public static ApiException notFound(String message) {

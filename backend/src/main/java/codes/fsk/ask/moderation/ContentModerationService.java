@@ -14,8 +14,10 @@ import java.util.Set;
 import java.util.regex.Pattern;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
+import lombok.RequiredArgsConstructor;
 
 @Service
+@RequiredArgsConstructor
 public class ContentModerationService {
 
     private static final Locale TR = Locale.forLanguageTag("tr-TR");
@@ -25,10 +27,6 @@ public class ContentModerationService {
 
     private final AppProperties properties;
     private final Set<String> words = new HashSet<>();
-
-    public ContentModerationService(AppProperties properties) {
-        this.properties = properties;
-    }
 
     @PostConstruct
     void load() throws Exception {

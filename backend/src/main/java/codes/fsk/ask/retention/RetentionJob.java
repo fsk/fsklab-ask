@@ -11,16 +11,16 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 @Component
+@RequiredArgsConstructor
+@Slf4j
 public class RetentionJob {
-
-    private static final Logger log = LoggerFactory.getLogger(RetentionJob.class);
 
     private final AppProperties properties;
     private final ConversationRepository conversations;
@@ -29,19 +29,6 @@ public class RetentionJob {
     private final NotificationRepository notifications;
     private final ReportRepository reports;
     private final UserActivityRepository activity;
-
-    public RetentionJob(AppProperties properties, ConversationRepository conversations,
-                        AnonymousSessionRepository anonymousSessions, ProfileViewRepository views,
-                        NotificationRepository notifications, ReportRepository reports,
-                        UserActivityRepository activity) {
-        this.properties = properties;
-        this.conversations = conversations;
-        this.anonymousSessions = anonymousSessions;
-        this.views = views;
-        this.notifications = notifications;
-        this.reports = reports;
-        this.activity = activity;
-    }
 
     @Scheduled(cron = "${app.retention.cron:0 20 3 * * *}")
     @Transactional
