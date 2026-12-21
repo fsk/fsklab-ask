@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Check, Copy, Download, Link as LinkIcon, Loader2, Share2 } from 'lucide-react'
+import { Check, Copy, Download, ExternalLink, Link as LinkIcon, Loader2, Share2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import type { ConversationView } from '@/lib/types'
@@ -17,6 +17,12 @@ import {
   type ShareTheme,
   type ShareType,
 } from './shareCards'
+
+function previewLinkTop(format: ShareFormat) {
+  if (format === 'INSTAGRAM_STORY' || format === 'WHATSAPP_STATUS') return 87.5
+  if (format === 'X') return 90.5
+  return 90.5
+}
 
 export interface ShareTarget {
   username: string
@@ -351,16 +357,40 @@ export function ShareDialog({
                 </div>
               )}
               {previews[active] ? (
-                <img
-                  src={previews[active]}
-                  alt={`Paylaşım kartı önizlemesi, ${formatInfo.label}, ${active + 1}. kart`}
-                  className="max-h-[52dvh] w-auto max-w-full rounded-2xl shadow-lg"
-                  style={{ aspectRatio: `${formatInfo.width} / ${formatInfo.height}` }}
-                />
+                <div className="relative w-fit max-w-full">
+                  <img
+                    src={previews[active]}
+                    alt={`Paylaşım kartı önizlemesi, ${formatInfo.label}, ${active + 1}. kart`}
+                    className="max-h-[52dvh] w-auto max-w-full rounded-2xl shadow-lg"
+                    style={{ aspectRatio: `${formatInfo.width} / ${formatInfo.height}` }}
+                  />
+                  <a
+                    href={target.profileUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={`${displayHost(target.profileUrl)} adresini aç`}
+                    title={target.profileUrl}
+                    className="absolute left-[4%] z-10 h-[5%] w-[55%] rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    style={{ top: `${previewLinkTop(format)}%` }}
+                  >
+                    <span className="sr-only">{displayHost(target.profileUrl)}</span>
+                  </a>
+                </div>
               ) : (
                 <p className="text-sm text-muted-foreground">Önizleme hazırlanıyor…</p>
               )}
             </div>
+            {previews[active] && (
+              <a
+                href={target.profileUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-9 max-w-full items-center gap-1.5 break-all text-center text-sm font-semibold text-brand underline-offset-4 hover:underline"
+              >
+                <ExternalLink className="size-3.5 shrink-0" aria-hidden />
+                {displayHost(target.profileUrl)}
+              </a>
+            )}
             {previews.length > 1 && (
               <div className="flex items-center gap-2" aria-label="Kartlar">
                 <Button variant="outline" size="sm" disabled={active === 0} onClick={() => setActive((value) => value - 1)}>Önceki</Button>

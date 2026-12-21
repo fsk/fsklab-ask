@@ -340,6 +340,8 @@ export function ConversationShareDialog({ conversationId, open, onOpenChange }: 
                 src={images?.urls[page]}
                 alt={`${themeLabel} temasında soru ve cevap hikâyesi önizlemesi${total > 1 ? `, ${page + 1} / ${total}` : ''}`}
                 className="conversation-story-preview"
+                linkUrl={preview.profileUrl}
+                linkTop={77.3}
               >
                 {!images && !renderError && (
                   <div className="absolute inset-0 flex items-center justify-center" role="status">
@@ -349,7 +351,7 @@ export function ConversationShareDialog({ conversationId, open, onOpenChange }: 
                 )}
                 {renderError && <p role="alert" className="absolute inset-0 flex items-center justify-center p-4 text-center text-sm text-destructive">{renderError}</p>}
               </ExpandableStoryPreview>
-              <p className="text-xs text-muted-foreground">Büyütmek için önizlemeye dokun</p>
+              <p className="text-xs text-muted-foreground">Büyütmek için önizlemeye dokun. Profil adresine dokununca profil sayfası açılır.</p>
               {total > 1 && (
                 <div className="flex items-center gap-2">
                   <Button type="button" variant="outline" size="icon" aria-label="Önceki görsel" disabled={page === 0} onClick={() => setPage((value) => Math.max(0, value - 1))}>

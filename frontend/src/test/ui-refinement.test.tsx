@@ -291,6 +291,29 @@ describe('Panel düzeni ve boş durumlar', () => {
 })
 
 describe('Hikâye önizlemesi ve paylaşım', () => {
+  it('önizlemedeki profil adresi profil sayfasını yeni sekmede açar', async () => {
+    const user = userEvent.setup()
+    render(
+      <ExpandableStoryPreview
+        src="blob:story-preview"
+        alt="Midnight temasında Instagram hikâye önizlemesi"
+        linkUrl="https://ask.fsk.codes/fsk"
+      />,
+    )
+    const links = screen.getAllByRole('link', { name: 'ask.fsk.codes/fsk adresini aç' })
+    expect(links.length).toBeGreaterThan(0)
+    for (const link of links) {
+      expect(link).toHaveAttribute('href', 'https://ask.fsk.codes/fsk')
+      expect(link).toHaveAttribute('target', '_blank')
+    }
+    expect(screen.getByRole('link', { name: 'ask.fsk.codes/fsk' })).toHaveAttribute('href', 'https://ask.fsk.codes/fsk')
+
+    await user.click(screen.getByRole('button', { name: /Büyütmek için aç/ }))
+    const dialog = await screen.findByRole('dialog', { name: 'Büyütülmüş hikâye önizlemesi' })
+    expect(within(dialog).getByRole('link', { name: 'ask.fsk.codes/fsk adresini aç' })).toHaveAttribute('href', 'https://ask.fsk.codes/fsk')
+    expect(within(dialog).getByRole('link', { name: 'ask.fsk.codes/fsk' })).toHaveAttribute('href', 'https://ask.fsk.codes/fsk')
+  })
+
   it('büyütülmüş önizlemeyi açar, Escape ile kapatır ve odağı önizlemeye döndürür', async () => {
     const user = userEvent.setup()
     render(<ExpandableStoryPreview src="blob:story-preview" alt="Midnight temasında Instagram hikâye önizlemesi" />)

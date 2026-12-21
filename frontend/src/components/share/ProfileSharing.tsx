@@ -409,6 +409,8 @@ export function StoryGenerator({ profile, beforeExport }: { profile: SharingProf
         <ExpandableStoryPreview
           src={preview}
           alt={`${STORY_THEMES.find((item) => item.value === theme)?.label} temasında Instagram hikâye önizlemesi`}
+          linkUrl={profile.profileUrl}
+          linkTop={76.3}
         >
           {rendering && (
             <div className="absolute inset-0 flex items-center justify-center bg-background/35" role="status">
@@ -421,7 +423,7 @@ export function StoryGenerator({ profile, beforeExport }: { profile: SharingProf
           )}
         </ExpandableStoryPreview>
         <p className="mt-1.5 text-xs text-muted-foreground">
-          1080 × 1920 · PNG · Büyütmek için önizlemeye dokun
+          1080 × 1920 · PNG · Büyütmek için önizlemeye dokun. Profil adresine dokununca profil sayfası açılır.
         </p>
       </div>
 
