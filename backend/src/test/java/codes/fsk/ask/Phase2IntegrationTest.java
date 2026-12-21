@@ -761,7 +761,7 @@ class Phase2IntegrationTest extends PostgresIntegrationTest {
                 """, Integer.class)).isEqualTo(1);
         assertThat(jdbc.queryForObject("""
                 select version from flyway_schema_history order by installed_rank desc limit 1
-                """, String.class)).isEqualTo("7");
+                """, String.class)).isEqualTo("8");
         assertThat(jdbc.queryForObject("""
                 select count(*) from flyway_schema_history where version = '5' and success
                 """, Integer.class)).isEqualTo(1);

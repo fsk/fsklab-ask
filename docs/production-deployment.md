@@ -218,7 +218,7 @@ Sunucudaki Nginx yapılandırmasında `client_max_body_size` en az `6m` olmalıd
 
 ## E-posta doğrulama ve şifre sıfırlama
 
-Uygulama yalnızca iki tür e-posta gönderir: e-posta doğrulama ve şifre sıfırlama. Gönderim Brevo Transactional Email REST API üzerinden `POST https://api.brevo.com/v3/smtp/email` isteğiyle yapılır. Gönderen `ask <noreply@fsk.codes>` olur.
+Uygulama e-posta doğrulama ve şifre sıfırlama e-postalarının yanında `furkankulaksiz68@gmail.com` adresine günlük gönderim özeti ve kota uyarısı gönderir. Gönderim Brevo Transactional Email REST API üzerinden `POST https://api.brevo.com/v3/smtp/email` isteğiyle yapılır. Gönderen `ask <noreply@fsk.codes>` olur.
 
 `BREVO_API_KEY` yalnızca backend konteynerine çalışma zamanı ortam değişkeni olarak aktarılır. Docker build argümanı olarak kullanılmaz ve frontend paketine eklenmez.
 
@@ -250,6 +250,8 @@ Uygulama e-postalara kendi takip pikseli veya takip yönlendirmesi eklemez.
 Brevo ücretsiz planının günlük sınırı 300 e-postadır. Uygulama PostgreSQL'de UTC gününe göre en fazla 290 gönderim denemesi ayırır. Doğrulama e-postaları bu sınırın en fazla 260 denemesini kullanabilir; kalan 30 deneme şifre sıfırlama için ayrılır. Kota sayacı uygulama yeniden başlatıldığında sıfırlanmaz.
 
 Kota dolduğunda istekler aynı genel yanıtı alır ve e-posta gönderilmez. Kullanıcı kota yenilendikten sonra doğrulama e-postasını yeniden isteyebilir veya şifre sıfırlama bağlantısı isteyebilir.
+
+`furkankulaksiz68@gmail.com` adresine her UTC günü tamamlandıktan sonra önceki günün özeti gönderilir. Özet, doğrulama bağlantısı e-postası alan farklı kişi sayısını, gönderilen doğrulama ve şifre sıfırlama e-postalarını ve toplam gönderim denemesini içerir. Günlük gönderim denemesi 250'ye ulaştığında, yani 300 e-postalık haktan 50 hak kaldığında, aynı adrese o gün için bir kez kota uyarısı gönderilir. Bu bildirimler de günlük kotaya sayılır ve kullanıcı e-postalarının 290 sınırının üzerinde, Brevo'nun 300 sınırına kadar gönderilebilir. Alıcı adresi `MAIL_NOTIFICATION_RECIPIENTS` ile değiştirilebilir. Bildirim alıcısı moderasyon yetkisi vermez.
 
 ### Yerel geliştirme
 

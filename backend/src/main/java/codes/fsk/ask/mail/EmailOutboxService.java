@@ -1,7 +1,9 @@
 package codes.fsk.ask.mail;
 
+import codes.fsk.ask.common.CryptoUtils;
 import codes.fsk.ask.config.AppProperties;
 import java.sql.Timestamp;
+import java.util.Locale;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -31,11 +33,13 @@ public class EmailOutboxService {
         }
         Instant now = Instant.now();
         String status = localCaptureEnabled() ? "CAPTURED" : "PENDING";
+        String normalizedRecipient = message.recipient().trim().toLowerCase(Locale.ROOT);
+        String recipientHash = CryptoUtils.hmacSha256(properties.hmacSecret(), "mail-recipient:" + normalizedRecipient);
         jdbc.update("""
                 insert into email_outbox (
                     id, purpose, recipient, subject, html_content, text_content,
-                    delivery_key, status, attempts, next_attempt_at, created_at, updated_at
-                ) values (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)
+                    delivery_key, status, attempts, next_attempt_at, created_at, updated_at, recipient_hash
+                ) values (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
                 on conflict (delivery_key) do nothing
                 """,
                 UUID.randomUUID(),
@@ -48,7 +52,8 @@ public class EmailOutboxService {
                 status,
                 Timestamp.from(now),
                 Timestamp.from(now),
-                Timestamp.from(now));
+                Timestamp.from(now),
+                recipientHash);
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -66,7 +71,9 @@ public class EmailOutboxService {
         List<UUID> ids = jdbc.query("""
                 select id from email_outbox
                 where status = 'PENDING' and next_attempt_at <= ?
-                order by created_at
+                order by
+                    case when purpose in ('DAILY_EMAIL_REPORT', 'QUOTA_WARNING') then 0 else 1 end,
+                    created_at
                 limit ?
                 for update skip locked
                 """, (rs, row) -> rs.getObject(1, UUID.class), Timestamp.from(now), limit);

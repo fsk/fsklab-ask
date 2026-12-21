@@ -14,6 +14,8 @@ public class EmailQuotaService {
 
     public static final String VERIFICATION = "EMAIL_VERIFICATION";
     public static final String PASSWORD_RESET = "PASSWORD_RESET";
+    public static final String DAILY_EMAIL_REPORT = "DAILY_EMAIL_REPORT";
+    public static final String QUOTA_WARNING = "QUOTA_WARNING";
 
     private final JdbcTemplate jdbc;
     private final MailProperties properties;
@@ -34,7 +36,9 @@ public class EmailQuotaService {
                 """, Integer.class, day);
         int currentTotal = total == null ? 0 : total;
         int currentVerification = verification == null ? 0 : verification;
-        if (currentTotal >= properties.dailyLimit()) {
+        boolean notificationPurpose = DAILY_EMAIL_REPORT.equals(purpose) || QUOTA_WARNING.equals(purpose);
+        int limit = notificationPurpose ? properties.providerDailyLimit() : properties.dailyLimit();
+        if (currentTotal >= limit) {
             return false;
         }
         boolean verificationPurpose = VERIFICATION.equals(purpose);
@@ -48,6 +52,13 @@ public class EmailQuotaService {
                         verification_attempts = verification_attempts + 1
                     where day = ?
                     """, day);
+        } else if (notificationPurpose) {
+            jdbc.update("""
+                    update email_quota_days
+                    set total_attempts = total_attempts + 1,
+                        notification_attempts = notification_attempts + 1
+                    where day = ?
+                    """, day);
         } else {
             jdbc.update("""
                     update email_quota_days
@@ -57,6 +68,22 @@ public class EmailQuotaService {
                     """, day);
         }
         return true;
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
+    public QuotaUsage usage(LocalDate day) {
+        return jdbc.query("""
+                select total_attempts, verification_attempts, reset_attempts, notification_attempts
+                from email_quota_days where day = ?
+                """, rs -> {
+            if (!rs.next()) {
+                return new QuotaUsage(0, 0, 0, 0);
+            }
+            return new QuotaUsage(rs.getInt(1), rs.getInt(2), rs.getInt(3), rs.getInt(4));
+        }, day);
+    }
+
+    public record QuotaUsage(int totalAttempts, int verificationAttempts, int resetAttempts, int notificationAttempts) {
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
