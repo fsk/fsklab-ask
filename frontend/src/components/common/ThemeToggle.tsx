@@ -43,7 +43,7 @@ export function Logo({ className = '' }: { className?: string }) {
       <span className="inline-flex size-8 items-center justify-center rounded-[10px] bg-brand font-serif text-xl font-bold text-white" aria-hidden>
         ?
       </span>
-      <span className="font-serif text-xl font-bold tracking-tight">Ask</span>
+      <span className="font-serif text-xl font-bold tracking-tight">ask</span>
     </span>
   )
 }

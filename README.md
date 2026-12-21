@@ -92,13 +92,15 @@ docker compose up -d --build
 docker compose ps
 ```
 
-Nginx varsayılan olarak `127.0.0.1:8095` adresini dinler. Sunucudaki TLS sonlandıran ortak reverse proxy, `ask.fsk.codes` isteklerini bu adrese yönlendirmelidir. Adres ve port `APP_BIND_ADDRESS` ve `APP_PORT` ile değiştirilebilir.
+Konteyner içindeki Nginx `127.0.0.1:18081` adresinde yayınlanır. Sunucudaki TLS sonlandıran Nginx, `ask.fsk.codes` isteklerini bu adrese yönlendirir. Host Nginx örneği `infrastructure/nginx/ask.fsk.codes.conf.example` dosyasındadır.
+
+Ayrıntılı üretim dağıtımı, rootless Docker, sağlık kontrolü, geri dönüş, yedekleme ve parola değiştirme adımları [docs/production-deployment.md](docs/production-deployment.md) dosyasındadır.
 
 PostgreSQL portu dışarı açılmaz. Veritabanı verileri `ask-postgres`, yüklenen profil fotoğrafları `ask-uploads` volume'unda saklanır.
 
 ### GitHub Actions ile dağıtım
 
-`master` dalına yapılan her push, `.github/workflows/deploy.yml` iş akışını çalıştırır. İş akışı önce backend ve frontend testlerini çalıştırır, ardından kaynak kodu SSH ile sunucudaki `/opt/fsklab-ask` dizinine aktarır, Docker imajını derler ve servisleri yeniden başlatır. Dağıtım, sağlık kontrolü başarılı olduğunda tamamlanır. İş akışı GitHub'daki **Actions** sekmesinden elle de başlatılabilir.
+`master` dalına yapılan her push, `.github/workflows/deploy.yml` iş akışını çalıştırır. İş akışı önce backend ve frontend testlerini çalıştırır, ardından kaynak kodu SSH ile sunucudaki `/opt/fsklab/ask` dizinine aktarır. Sunucuda `deploy` kullanıcısının rootless Docker ortamında imaj derlenir ve servisler başlatılır. Dağıtım, sağlık kontrolü başarılı olduğunda tamamlanır. İş akışı GitHub'daki **Actions** sekmesinden elle de başlatılabilir.
 
 Depo secrets:
 
@@ -115,19 +117,20 @@ Depo variables:
 | --- | --- |
 | `SERVER_HOST` | Sunucu adresi |
 | `SERVER_USER` | SSH kullanıcısı |
-| `SERVER_PORT` | SSH portu, varsayılan `22` |
-| `DEPLOY_PATH` | Sunucudaki dağıtım dizini, varsayılan `/opt/fsklab-ask` |
-| `PUBLIC_BASE_URL` | Genel adres, varsayılan `https://ask.fsk.codes` |
-| `APP_BIND_ADDRESS` | Nginx'in bağlanacağı adres, varsayılan `127.0.0.1` |
-| `APP_PORT` | Nginx portu, varsayılan `8095` |
-| `DB_NAME`, `DB_USERNAME` | PostgreSQL veritabanı ve kullanıcı adı |
+| `SERVER_PORT` | SSH portu, `22` |
+| `DEPLOY_PATH` | Sunucudaki dağıtım dizini, `/opt/fsklab/ask` |
+| `PUBLIC_BASE_URL` | Genel adres, `https://ask.fsk.codes` |
+| `APP_BIND_ADDRESS` | Nginx'in bağlanacağı adres, `127.0.0.1` |
+| `APP_PORT` | Nginx portu, `18081` |
+| `DB_NAME`, `DB_USERNAME` | PostgreSQL veritabanı ve kullanıcı adı: `ask`, `ask_user` |
+| `SSH_KNOWN_HOSTS` | Sunucunun doğrulanmış SSH host anahtarı |
 | `ADMIN_EMAILS` | Moderasyon yöneticilerinin e-postaları |
 | `CAPTCHA_ENABLED`, `TURNSTILE_SITE_KEY` | CAPTCHA ayarları |
 
 Sağlık kontrolleri:
 
 ```bash
-curl -fsS http://127.0.0.1:8095/actuator/health
+curl -fsS http://127.0.0.1:18081/actuator/health | jq -e '.status == "UP"'
 docker compose ps
 ```
 
@@ -140,7 +143,11 @@ docker compose ps
 
 ## Hesap girişi
 
-Profil sahipleri e-posta ve şifreyle kayıt olur ve giriş yapar. Şifre en az 8 karakter olmalıdır ve BCrypt özeti olarak saklanır. Aynı e-posta adresiyle ikinci bir aktif hesap oluşturulamaz. Anonim mesaj göndermek için hesap gerekmez.
+Profil sahipleri kullanıcı adı ve e-posta adresiyle kayda başlar, şifrelerini e-posta doğrulaması sırasında belirler ve e-posta ve şifreyle giriş yapar. Şifre en az 8 karakter olmalıdır ve BCrypt özeti olarak saklanır. Aynı e-posta adresiyle ikinci bir aktif hesap oluşturulamaz. Anonim mesaj göndermek için hesap gerekmez.
+
+Yeni kayıt formunda yalnızca kullanıcı adı ve e-posta adresi istenir. Yeni kayıtlar e-posta doğrulaması tamamlanana kadar bekler. Doğrulama bağlantısı 24 saat geçerlidir. Kullanıcı bağlantıyı açtıktan sonra kullanıcı adını kontrol edip şifresini belirleyerek hesabını oluşturur. Hesap oluşturulduğunda otomatik olarak giriş yapılır. Şifre sıfırlama işleminden sonra otomatik giriş yapılmaz. Giriş sayfasındaki “Şifremi unuttum” bağlantısı, 15 dakika geçerli bir şifre sıfırlama bağlantısı gönderir. Şifre sıfırlandığında hesabın mevcut oturumları kapatılır.
+
+Yerel geliştirmede `MAIL_ENABLED=false` kullanın. Bu durumda gerçek e-posta gönderilmez; doğrulama ve sıfırlama bağlantıları ilgili sayfalarda yerel geliştirme bağlantısı olarak gösterilir.
 
 ## Moderasyon paneli
 
@@ -153,10 +160,10 @@ Profil sahipleri e-posta ve şifreyle kayıt olur ve giriş yapar. Şifre en az 
 | `APP_ENV` | `production` veya `development` |
 | `PUBLIC_BASE_URL` | Genel adres, üretimde `https://ask.fsk.codes` |
 | `APP_BIND_ADDRESS` | Nginx'in bağlanacağı adres, varsayılan `127.0.0.1` |
-| `APP_PORT` | Nginx portu, varsayılan `8095` |
+| `APP_PORT` | Nginx portu, varsayılan `18081` |
 | `COOKIE_SECURE` | Üretimde `true` |
 | `APP_HMAC_SECRET` | IP özetleri için en az 32 karakterlik gizli anahtar |
-| `DB_NAME`, `DB_USERNAME`, `DB_PASSWORD` | PostgreSQL bağlantı bilgileri |
+| `DB_NAME`, `DB_USERNAME`, `DB_PASSWORD` | PostgreSQL bağlantı bilgileri. Üretimde veritabanı `ask`, kullanıcı `ask_user` |
 | `DB_URL` | Yerel backend için JDBC adresi |
 | `ADMIN_EMAILS` | Moderasyon yöneticilerinin e-postaları |
 | `DEV_LOGIN_ENABLED` | Yalnızca yerel geliştirme girişi |
@@ -178,6 +185,10 @@ Profil sahipleri e-posta ve şifreyle kayıt olur ve giriş yapar. Şifre en az 
 | `CAPTCHA_ALWAYS_REQUIRED` | Her anonim gönderimde CAPTCHA ister |
 | `CAPTCHA_SUSPICIOUS_THRESHOLD` | Şüpheli etkinlik sonrası CAPTCHA eşiği |
 | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Cloudflare Turnstile anahtarları |
+| `MAIL_ENABLED` | Brevo üzerinden gerçek e-posta gönderimini açar. Üretimde `true`, yerel geliştirmede `false` |
+| `BREVO_API_KEY` | Brevo API anahtarı. Yalnızca backend tarafından kullanılır |
+| `MAIL_FROM_ADDRESS` | Gönderen adresi, `noreply@fsk.codes` |
+| `MAIL_FROM_NAME` | Gönderen adı, `ask` |
 
 Küfür listesi `backend/src/main/resources/moderation/profanity-tr.txt` dosyasındadır.
 

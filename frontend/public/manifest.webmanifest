@@ -1,6 +1,6 @@
 {
-  "name": "Ask",
-  "short_name": "Ask",
+  "name": "ask",
+  "short_name": "ask",
   "description": "Sana söyleyemediklerini anonim olarak söylesinler.",
   "lang": "tr",
   "start_url": "/",

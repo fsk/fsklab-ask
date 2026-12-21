@@ -49,6 +49,12 @@ public class UserAccount {
     @Column(name = "password_hash", length = 100)
     private String passwordHash;
 
+    @Column(name = "email_verified_at")
+    private Instant emailVerifiedAt;
+
+    @Column(name = "session_version", nullable = false)
+    private int sessionVersion;
+
     public UserAccount(String googleSubject, String email, String name, String pictureUrl) {
         Instant now = Instant.now();
         this.id = UUID.randomUUID();
@@ -64,6 +70,22 @@ public class UserAccount {
     public void setPasswordHash(String passwordHash) {
         this.passwordHash = passwordHash;
         this.updatedAt = Instant.now();
+    }
+
+    public void markEmailVerified() {
+        if (emailVerifiedAt == null) {
+            emailVerifiedAt = Instant.now();
+        }
+        updatedAt = Instant.now();
+    }
+
+    public boolean isEmailVerified() {
+        return emailVerifiedAt != null;
+    }
+
+    public void invalidateSessions() {
+        sessionVersion = sessionVersion + 1;
+        updatedAt = Instant.now();
     }
 
     public boolean isAdmin() { return "ADMIN".equals(role); }

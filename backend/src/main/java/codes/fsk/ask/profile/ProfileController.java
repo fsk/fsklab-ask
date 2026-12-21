@@ -1,5 +1,6 @@
 package codes.fsk.ask.profile;
 
+import java.util.UUID;
 import codes.fsk.ask.auth.CurrentUser;
 import codes.fsk.ask.profile.ProfileService.Availability;
 import codes.fsk.ask.profile.ProfileService.OnboardingRequest;
@@ -28,6 +29,7 @@ import lombok.RequiredArgsConstructor;
 public class ProfileController {
 
     private final ProfileService profiles;
+    private final AvatarService avatars;
     private final CurrentUser currentUser;
 
     @GetMapping("/api/public/profiles/search")
@@ -48,31 +50,37 @@ public class ProfileController {
     @PostMapping("/api/auth/onboarding")
     @ResponseStatus(HttpStatus.CREATED)
     public OwnerProfile onboard(@RequestBody OnboardingRequest request) {
-        return profiles.onboard(currentUser.requireUserId(), request);
+        UUID userId = currentUser.requireUserId();
+        return profiles.onboard(userId, request);
     }
 
     @GetMapping("/api/owner/profile")
     public OwnerProfile ownerProfile() {
-        return profiles.ownerProfile(currentUser.requireUserId());
+        UUID userId = currentUser.requireUserId();
+        return profiles.ownerProfile(userId);
     }
 
     @PutMapping("/api/owner/profile")
     public OwnerProfile update(@RequestBody UpdateProfileRequest request) {
-        return profiles.update(currentUser.requireUserId(), request);
+        UUID userId = currentUser.requireUserId();
+        return profiles.update(userId, request);
     }
 
     @PutMapping("/api/owner/settings")
     public OwnerProfile settings(@RequestBody SettingsRequest request) {
-        return profiles.updateSettings(currentUser.requireUserId(), request);
+        UUID userId = currentUser.requireUserId();
+        return profiles.updateSettings(userId, request);
     }
 
     @PostMapping("/api/auth/avatar")
     public OwnerProfile uploadAvatar(@RequestParam("file") MultipartFile file) {
-        return profiles.uploadAvatar(currentUser.requireUserId(), file);
+        UUID userId = currentUser.requireUserId();
+        return avatars.upload(userId, file);
     }
 
     @DeleteMapping("/api/auth/avatar")
     public OwnerProfile removeAvatar() {
-        return profiles.removeAvatar(currentUser.requireUserId());
+        UUID userId = currentUser.requireUserId();
+        return avatars.remove(userId);
     }
 }

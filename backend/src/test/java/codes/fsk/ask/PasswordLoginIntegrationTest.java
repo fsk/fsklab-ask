@@ -34,12 +34,24 @@ class PasswordLoginIntegrationTest extends PostgresIntegrationTest {
         String email = email();
 
         MvcResult result = user.postRequest("/api/auth/register", Map.of(
-                "email", email.toUpperCase(), "password", "guclu-sifre-123", "name", "Yeni Kullanıcı"));
+                "email", email.toUpperCase(), "username", username()));
         assertThat(result.getResponse().getStatus()).as(result.getResponse().getContentAsString()).isEqualTo(201);
-        JsonNode me = user.json(result);
+        JsonNode registration = user.json(result);
+        assertThat(registration.get("verificationRequired").asBoolean()).isTrue();
+        assertThat(registration.get("email").asText()).isEqualTo(email);
+
+        JsonNode pending = user.json(user.getRequest("/api/auth/me"));
+        assertThat(pending.get("authenticated").asBoolean()).isFalse();
+
+        EmailTestSupport.verify(user, jdbc, email, "guclu-sifre-123");
+        TestClient returning = client();
+        MvcResult login = returning.postRequest("/api/auth/login", Map.of("email", email, "password", "guclu-sifre-123"));
+        assertThat(login.getResponse().getStatus()).isEqualTo(200);
+        JsonNode me = returning.json(login);
         assertThat(me.get("authenticated").asBoolean()).isTrue();
         assertThat(me.get("user").get("email").asText()).isEqualTo(email);
-        assertThat(me.get("onboarded").asBoolean()).isFalse();
+        assertThat(me.get("onboarded").asBoolean()).isTrue();
+        user = returning;
 
         String hash = jdbc.queryForObject("select password_hash from users where lower(email) = ?", String.class, email);
         assertThat(hash).startsWith("$2");
@@ -48,18 +60,22 @@ class PasswordLoginIntegrationTest extends PostgresIntegrationTest {
         JsonNode current = user.json(user.getRequest("/api/auth/me"));
         assertThat(current.get("authenticated").asBoolean()).isTrue();
 
-        MvcResult onboarding = user.postRequest("/api/auth/onboarding", Map.of(
-                "username", "u" + UUID.randomUUID().toString().replace("-", "").substring(0, 10),
-                "displayName", "Yeni Kullanıcı"));
-        assertThat(onboarding.getResponse().getStatus()).isEqualTo(201);
+        assertThat(jdbc.queryForObject("""
+                select count(*) from profiles p join users u on u.id = p.user_id where lower(u.email) = ?
+                """, Integer.class, email)).isEqualTo(1);
+    }
+
+    private String username() {
+        return "u" + UUID.randomUUID().toString().replace("-", "").substring(0, 10);
     }
 
     @Test
     void loginAcceptsCorrectPasswordAndRejectsWrongPassword() throws Exception {
         String email = email();
         TestClient registered = client();
-        assertThat(registered.postRequest("/api/auth/register", Map.of("email", email, "password", "dogru-sifre-1", "name", "Kişi"))
+        assertThat(registered.postRequest("/api/auth/register", Map.of("email", email, "username", username()))
                 .getResponse().getStatus()).isEqualTo(201);
+        EmailTestSupport.verify(registered, jdbc, email, "dogru-sifre-1");
 
         TestClient login = client();
         MvcResult wrong = login.postRequest("/api/auth/login", Map.of("email", email, "password", "yanlis-sifre"));
@@ -73,21 +89,32 @@ class PasswordLoginIntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
-    void duplicateEmailAndWeakPasswordAreRejected() throws Exception {
+    void duplicateEmailAndInvalidUsernameAreRejected() throws Exception {
         String email = email();
         TestClient user = client();
-        assertThat(user.postRequest("/api/auth/register", Map.of("email", email, "password", "uzun-sifre-1"))
+        assertThat(user.postRequest("/api/auth/register", Map.of("email", email, "username", username()))
                 .getResponse().getStatus()).isEqualTo(201);
+        EmailTestSupport.verify(user, jdbc, email, "uzun-sifre-1");
 
-        MvcResult duplicate = client().postRequest("/api/auth/register", Map.of("email", email.toUpperCase(), "password", "baska-sifre-1"));
+        MvcResult duplicate = client().postRequest("/api/auth/register", Map.of("email", email.toUpperCase(), "username", username()));
         assertThat(duplicate.getResponse().getStatus()).isEqualTo(409);
         assertThat(client().json(duplicate).get("code").asText()).isEqualTo("EMAIL_TAKEN");
 
-        MvcResult weak = client().postRequest("/api/auth/register", Map.of("email", email(), "password", "kisa"));
-        assertThat(weak.getResponse().getStatus()).isEqualTo(400);
+        MvcResult invalidUsername = client().postRequest("/api/auth/register", Map.of("email", email(), "username", "bad-name"));
+        assertThat(invalidUsername.getResponse().getStatus()).isEqualTo(400);
+        assertThat(client().json(invalidUsername).get("code").asText()).isEqualTo("INVALID_USERNAME");
 
-        MvcResult invalidEmail = client().postRequest("/api/auth/register", Map.of("email", "gecersiz", "password", "uzun-sifre-1"));
+        MvcResult invalidEmail = client().postRequest("/api/auth/register", Map.of("email", "gecersiz", "username", username()));
         assertThat(invalidEmail.getResponse().getStatus()).isEqualTo(400);
+
+        String fresh = email();
+        TestClient pending = client();
+        assertThat(pending.postRequest("/api/auth/register", Map.of("email", fresh, "username", username()))
+                .getResponse().getStatus()).isEqualTo(201);
+        String token = EmailTestSupport.latestToken(pending, fresh, "EMAIL_VERIFICATION");
+        MvcResult weak = pending.postRequest("/api/auth/email-verification/confirm", Map.of(
+                "token", token, "password", "kisa", "passwordConfirmation", "kisa"));
+        assertThat(weak.getResponse().getStatus()).isEqualTo(400);
     }
 
     @Test
@@ -95,7 +122,7 @@ class PasswordLoginIntegrationTest extends PostgresIntegrationTest {
         String email = email();
         client().login(email, "Eski Hesap");
 
-        MvcResult result = client().postRequest("/api/auth/register", Map.of("email", email, "password", "yeni-sifre-123"));
+        MvcResult result = client().postRequest("/api/auth/register", Map.of("email", email, "username", username()));
         assertThat(result.getResponse().getStatus()).isEqualTo(409);
 
         MvcResult login = client().postRequest("/api/auth/login", Map.of("email", email, "password", "yeni-sifre-123"));

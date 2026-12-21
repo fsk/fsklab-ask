@@ -39,7 +39,8 @@ public class ContentModerationService {
                     .forEach(words::add);
         }
         String extra = properties.moderation().extraProfanityWords();
-        if (extra != null && !extra.isBlank()) {
+        boolean extraWordsConfigured = extra != null && !extra.isBlank();
+        if (extraWordsConfigured) {
             Arrays.stream(extra.split(","))
                     .map(String::trim)
                     .filter(s -> !s.isEmpty())
@@ -52,14 +53,16 @@ public class ContentModerationService {
         if (raw == null) {
             throw ApiException.badRequest("VALIDATION_ERROR", "Mesaj boş olamaz.");
         }
-        String cleaned = CONTROLS.matcher(raw.replace("\r\n", "\n").replace('\r', '\n')).replaceAll("");
+        String normalizedNewlines = raw.replace("\r\n", "\n").replace('\r', '\n');
+        String cleaned = CONTROLS.matcher(normalizedNewlines).replaceAll("");
         cleaned = cleaned.strip();
         cleaned = cleaned.replaceAll("\\n{3,}", "\n\n");
         int max = properties.limits().messageMaxLength();
         if (cleaned.isEmpty()) {
             throw ApiException.badRequest("VALIDATION_ERROR", "Mesaj boş olamaz.");
         }
-        if (cleaned.codePointCount(0, cleaned.length()) > max) {
+        int length = cleaned.codePointCount(0, cleaned.length());
+        if (length > max) {
             throw ApiException.badRequest("MESSAGE_TOO_LONG", "Mesaj en fazla " + max + " karakter olabilir.");
         }
         return cleaned;
@@ -69,15 +72,19 @@ public class ContentModerationService {
         if (raw == null) {
             return null;
         }
-        String cleaned = CONTROLS.matcher(raw.replace("\r\n", "\n")).replaceAll("").strip();
-        if (cleaned.codePointCount(0, cleaned.length()) > max) {
+        String normalizedNewlines = raw.replace("\r\n", "\n");
+        String cleaned = CONTROLS.matcher(normalizedNewlines).replaceAll("").strip();
+        int length = cleaned.codePointCount(0, cleaned.length());
+        if (length > max) {
             throw ApiException.badRequest("VALIDATION_ERROR", fieldMessage);
         }
-        return cleaned.isEmpty() ? null : cleaned;
+        boolean empty = cleaned.isEmpty();
+        return empty ? null : cleaned;
     }
 
     public boolean containsProfanity(String content) {
-        if (!properties.moderation().profanityEnabled() || content == null) {
+        boolean profanityCheckSkipped = !properties.moderation().profanityEnabled() || content == null;
+        if (profanityCheckSkipped) {
             return false;
         }
         String normalized = normalize(content);
@@ -96,10 +103,15 @@ public class ContentModerationService {
         }
         String compact = normalized.replaceAll("[^\\p{L}\\p{N}]+", "");
         for (String word : words) {
-            if (word.length() >= 5 && word.contains(" ") && normalized.contains(word)) {
+            boolean phraseMatch = word.length() >= 5 && word.contains(" ") && normalized.contains(word);
+            if (phraseMatch) {
                 return true;
             }
-            if (word.length() >= 6 && !word.contains(" ") && compact.contains(word) && compact.length() <= word.length() + 4) {
+            boolean compactMatch = word.length() >= 6
+                    && !word.contains(" ")
+                    && compact.contains(word)
+                    && compact.length() <= word.length() + 4;
+            if (compactMatch) {
                 return true;
             }
         }

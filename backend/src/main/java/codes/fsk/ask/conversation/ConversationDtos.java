@@ -16,7 +16,8 @@ public final class ConversationDtos {
             String content,
             Instant createdAt,
             String moderationStatus,
-            boolean flagged
+            boolean flagged,
+            Long moderationRevision
     ) {}
 
     public record Viewer(
@@ -50,6 +51,8 @@ public final class ConversationDtos {
     public record SubmitRequest(String category, String content, String captchaToken, Boolean acknowledgedPublic) {}
 
     public record ReplyRequest(String content, String captchaToken) {}
+
+    public record ModerationRequest(Long expectedModerationRevision) {}
 
     public record SubmissionResult(UUID conversationId, String status, String message, boolean pendingApproval) {}
 }

@@ -9,9 +9,12 @@ import { DashboardPage } from '@/pages/DashboardPage'
 import { OnboardingPage, SettingsPage } from '@/pages/SettingsPage'
 import { InboxPage } from '@/pages/InboxPage'
 import { LoginPage } from '@/pages/AuthPages'
+import { ForgotPasswordPage, ResetPasswordPage, VerificationPendingPage, VerifyEmailPage } from '@/pages/EmailAuthPages'
 import { AdminPage } from '@/pages/AdminPage'
 import { NotFoundPage, PrivacyPage, TermsPage } from '@/pages/LegalPages'
-import { useEffect } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
+
+const WelcomePage = lazy(() => import('@/pages/WelcomePage').then((module) => ({ default: module.WelcomePage })))
 
 function ScrollToTop() {
   const { pathname } = useLocation()
@@ -51,8 +54,24 @@ export default function App() {
       <Routes>
         <Route path="/" element={<AppShell wide><LandingPage /></AppShell>} />
         <Route path="/giris" element={<AppShell><LoginPage /></AppShell>} />
+        <Route path="/eposta-dogrula" element={<AppShell><VerifyEmailPage /></AppShell>} />
+        <Route path="/eposta-dogrulama-bekleniyor" element={<AppShell><VerificationPendingPage /></AppShell>} />
+        <Route path="/sifremi-unuttum" element={<AppShell><ForgotPasswordPage /></AppShell>} />
+        <Route path="/sifre-sifirla" element={<AppShell><ResetPasswordPage /></AppShell>} />
         <Route path="/baslangic" element={<AppShell><RequireAuth requireProfile={false}><OnboardingPage /></RequireAuth></AppShell>} />
         <Route path="/panel" element={<AppShell wide><RequireAuth><DashboardPage /></RequireAuth></AppShell>} />
+        <Route
+          path="/hos-geldin"
+          element={(
+            <AppShell wide>
+              <RequireAuth>
+                <Suspense fallback={<Skeleton className="h-64" />}>
+                  <WelcomePage />
+                </Suspense>
+              </RequireAuth>
+            </AppShell>
+          )}
+        />
         <Route path="/panel/ayarlar" element={<AppShell><RequireAuth><SettingsPage /></RequireAuth></AppShell>} />
         <Route path="/gelen-kutum" element={<AppShell><InboxPage /></AppShell>} />
         <Route path="/moderasyon" element={<AppShell wide><RequireAuth requireProfile={false} admin><AdminPage /></RequireAuth></AppShell>} />

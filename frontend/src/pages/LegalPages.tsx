@@ -6,7 +6,7 @@ export function PrivacyPage() {
     <article className="prose-ask space-y-5 leading-relaxed">
       <h1 className="font-serif text-3xl font-bold">Gizlilik</h1>
       <p>
-        Ask, FSK Lab tarafından geliştirilen bir anonim soru ve cevap deneyidir. Bu sayfa hangi verilerin işlendiğini özetler.
+        ask, FSK Lab tarafından geliştirilen bir anonim soru ve cevap deneyidir. Bu sayfa hangi verilerin işlendiğini özetler.
       </p>
       <h2 className="font-serif text-xl font-bold">Profil sahipleri</h2>
       <p>
@@ -35,7 +35,7 @@ export function TermsPage() {
   return (
     <article className="space-y-5 leading-relaxed">
       <h1 className="font-serif text-3xl font-bold">Kullanım koşulları</h1>
-      <p>Ask'i kullanarak aşağıdaki kuralları kabul etmiş olursun.</p>
+      <p>ask'i kullanarak aşağıdaki kuralları kabul etmiş olursun.</p>
       <ul className="list-disc space-y-2 pl-5">
         <li>Taciz, tehdit, nefret söylemi, cinsel içerik, spam veya başkalarının kişisel bilgilerini içeren mesajlar gönderme.</li>
         <li>Anonimlik, kötüye kullanım için bir koruma değildir. Kuralları ihlal eden içerikler gizlenebilir veya kaldırılabilir; göndericiler engellenebilir.</li>
@@ -43,7 +43,7 @@ export function TermsPage() {
         <li>Profil sahipleri, profillerinde yayınlanan içerikten ve verdikleri yanıtlardan sorumludur.</li>
         <li>Uygunsuz içerikleri konuşma sayfasındaki bildirim seçeneğiyle bildirebilirsin.</li>
       </ul>
-      <p className="text-sm text-muted-foreground">Ask, FSK Lab tarafından yürütülen deneysel bir projedir.</p>
+      <p className="text-sm text-muted-foreground">ask, FSK Lab tarafından yürütülen deneysel bir projedir.</p>
     </article>
   )
 }

@@ -2,5 +2,13 @@
 **/dist
 **/target
 .git
+.github
 **/.env
+**/.env.*
+!**/.env.example
+**/*.env
 data
+docs
+*.log
+**/fsklab-ask.tar.gz
+**/source.tar.gz

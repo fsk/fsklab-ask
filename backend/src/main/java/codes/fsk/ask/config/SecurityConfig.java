@@ -1,5 +1,12 @@
 package codes.fsk.ask.config;
 
+import codes.fsk.ask.auth.CurrentUser;
+import codes.fsk.ask.auth.SessionValidityFilter;
+import codes.fsk.ask.user.UserRepository;
+import org.springframework.security.web.context.SecurityContextHolderFilter;
+import org.springframework.security.web.csrf.CsrfException;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -27,6 +34,8 @@ public class SecurityConfig {
 
     private final AppProperties properties;
     private final ObjectMapper objectMapper;
+    private final CurrentUser currentUser;
+    private final UserRepository users;
 
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
@@ -46,6 +55,7 @@ public class SecurityConfig {
                         .csrfTokenRepository(csrfRepository)
                         .csrfTokenRequestHandler(csrfHandler))
                 .addFilterAfter(new CsrfCookieFilter(), CsrfFilter.class)
+                .addFilterAfter(new SessionValidityFilter(currentUser, users), SecurityContextHolderFilter.class)
                 .headers(headers -> headers
                         .contentSecurityPolicy(csp -> csp.policyDirectives(
                                 "default-src 'self'; "
@@ -75,7 +85,7 @@ public class SecurityConfig {
                         .accessDeniedHandler((request, response, exception) -> {
                             String message = "Bu işlem için yetkin yok.";
                             String code = "FORBIDDEN";
-                            if (exception instanceof org.springframework.security.web.csrf.CsrfException) {
+                            if (exception instanceof CsrfException) {
                                 code = "CSRF_INVALID";
                                 message = "Güvenlik doğrulaması başarısız oldu. Sayfayı yenileyip tekrar dene.";
                             }
@@ -104,8 +114,8 @@ public class SecurityConfig {
     static final class CsrfCookieFilter extends OncePerRequestFilter {
         @Override
         protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
-                                        jakarta.servlet.FilterChain filterChain)
-                throws jakarta.servlet.ServletException, IOException {
+                                        FilterChain filterChain)
+                throws ServletException, IOException {
             CsrfToken token = (CsrfToken) request.getAttribute(CsrfToken.class.getName());
             if (token != null) {
                 token.getToken();

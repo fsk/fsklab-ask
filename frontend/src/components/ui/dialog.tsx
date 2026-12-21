@@ -10,11 +10,28 @@ const DialogClose = DialogPrimitive.Close
 const DialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & { hideClose?: boolean }
->(({ className, children, hideClose, ...props }, ref) => (
+>(({ className, children, hideClose, onCloseAutoFocus, ...props }, ref) => {
+  const opener = React.useRef<HTMLElement | null>(null)
+  if (opener.current === null && typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
+    opener.current = document.activeElement
+  }
+
+  function restoreFocus(event: Event) {
+    onCloseAutoFocus?.(event)
+    const previous = opener.current
+    const canRestore = previous && previous !== document.body && previous.isConnected
+    if (!event.defaultPrevented && canRestore) {
+      event.preventDefault()
+      previous.focus({ preventScroll: true })
+    }
+  }
+
+  return (
   <DialogPrimitive.Portal>
     <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/45 backdrop-blur-[2px] data-[state=open]:animate-in" />
     <DialogPrimitive.Content
       ref={ref}
+      onCloseAutoFocus={restoreFocus}
       className={cn(
         'fixed z-50 flex flex-col gap-4 border border-border bg-popover text-popover-foreground shadow-2xl outline-none',
         'inset-x-0 bottom-0 max-h-[92dvh] overflow-y-auto rounded-t-3xl p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]',
@@ -35,7 +52,8 @@ const DialogContent = React.forwardRef<
       )}
     </DialogPrimitive.Content>
   </DialogPrimitive.Portal>
-))
+  )
+})
 DialogContent.displayName = 'DialogContent'
 
 function DialogHeader({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {

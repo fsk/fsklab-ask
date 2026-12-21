@@ -4,8 +4,8 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import java.time.Instant;
-import java.util.Locale;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -38,6 +38,19 @@ public class Profile {
     @Column(name = "avatar_source", nullable = false, length = 20)
     private String avatarSource = "NONE";
 
+    @Column(name = "avatar_object_key", length = 500)
+    private String avatarObjectKey;
+
+    @Column(name = "avatar_storage", length = 20)
+    private String avatarStorage;
+
+    @Column(name = "avatar_version")
+    private UUID avatarVersion;
+
+    @Version
+    @Column(nullable = false)
+    private long version;
+
     @Column(length = 200)
     private String biography;
 
@@ -66,8 +79,8 @@ public class Profile {
     }
 
     public void setUsername(String username) {
-        this.username = username;
-        this.usernameNormalized = username.toLowerCase(Locale.ROOT);
+        this.username = UsernamePolicy.normalize(username);
+        this.usernameNormalized = this.username;
         this.updatedAt = Instant.now();
     }
 
@@ -80,6 +93,27 @@ public class Profile {
         this.avatarUrl = avatarUrl;
         this.avatarSource = source;
         this.updatedAt = Instant.now();
+    }
+
+    public void setStoredAvatar(String objectKey, String storage, UUID avatarVersion) {
+        this.avatarObjectKey = objectKey;
+        this.avatarStorage = storage;
+        this.avatarVersion = avatarVersion;
+        if (objectKey == null) {
+            this.avatarUrl = null;
+            this.avatarSource = "NONE";
+        } else {
+            this.avatarSource = "UPLOAD";
+            this.avatarUrl = "/api/avatars/" + id + "/" + avatarVersion;
+        }
+        this.updatedAt = Instant.now();
+    }
+
+    public String publicAvatarUrl() {
+        if (avatarObjectKey != null && avatarVersion != null) {
+            return "/api/avatars/" + id + "/" + avatarVersion;
+        }
+        return avatarUrl;
     }
 
     public void setBiography(String biography) {

@@ -80,7 +80,8 @@ public record AppProperties(
     }
 
     public Set<String> adminEmailSet() {
-        if (adminEmails == null || adminEmails.isBlank()) {
+        boolean adminEmailsMissing = adminEmails == null || adminEmails.isBlank();
+        if (adminEmailsMissing) {
             return Set.of();
         }
         return Arrays.stream(adminEmails.split(","))
@@ -91,9 +92,11 @@ public record AppProperties(
     }
 
     public String baseUrl() {
-        if (publicBaseUrl == null || publicBaseUrl.isBlank()) {
+        boolean baseUrlMissing = publicBaseUrl == null || publicBaseUrl.isBlank();
+        if (baseUrlMissing) {
             return "http://localhost:5174";
         }
-        return publicBaseUrl.endsWith("/") ? publicBaseUrl.substring(0, publicBaseUrl.length() - 1) : publicBaseUrl;
+        boolean trailingSlash = publicBaseUrl.endsWith("/");
+        return trailingSlash ? publicBaseUrl.substring(0, publicBaseUrl.length() - 1) : publicBaseUrl;
     }
 }

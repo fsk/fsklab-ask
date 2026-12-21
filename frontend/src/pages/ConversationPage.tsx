@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, EyeOff, Flag, Lock, Share2, Square } from 'lucide-react'
@@ -16,11 +16,14 @@ import { ReportDialog } from '@/components/conversation/ReportDialog'
 import { ShareDialog } from '@/components/share/ShareDialog'
 import { AnonymousComposer } from '@/components/conversation/Composer'
 
+const ConversationShareDialog = lazy(() => import('@/components/share/ConversationShareDialog').then((module) => ({ default: module.ConversationShareDialog })))
+
 export function ConversationPage() {
   const { username = '', conversationId = '' } = useParams()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const [shareOpen, setShareOpen] = useState(false)
+  const [conversationShareOpen, setConversationShareOpen] = useState(false)
   const [reportOpen, setReportOpen] = useState(false)
   const [endOpen, setEndOpen] = useState(false)
   const endAction = useConversationAction()
@@ -28,7 +31,10 @@ export function ConversationPage() {
   const query = useQuery({
     queryKey: ['conversation', conversationId],
     queryFn: () => api.get<ConversationView>(`/api/public/conversations/${encodeURIComponent(conversationId)}`),
-    retry: (count, error) => !(error instanceof ApiError && error.status === 404) && count < 2,
+    retry: (count, error) => {
+      const notFound = error instanceof ApiError && error.status === 404
+      return !notFound && count < 2
+    },
   })
 
   const profileQuery = useQuery({
@@ -68,6 +74,11 @@ export function ConversationPage() {
   const isSender = role === 'ANONYMOUS_SENDER'
   const profileUrl = conversation.profile.profileUrl
 
+  function openShare() {
+    if (isOwner && conversation.status === 'PUBLISHED' && conversation.answered) setConversationShareOpen(true)
+    else setShareOpen(true)
+  }
+
   function updateConversation(updated: ConversationView) {
     queryClient.setQueryData(['conversation', conversationId], updated)
     invalidateConversations(queryClient)
@@ -91,7 +102,7 @@ export function ConversationPage() {
         </div>
         <div className="ml-auto flex gap-1">
           {conversation.status === 'PUBLISHED' && (
-            <Button variant="outline" size="icon" onClick={() => setShareOpen(true)} aria-label="Konuşmayı paylaş">
+            <Button variant="outline" size="icon" onClick={openShare} aria-label="Konuşmayı paylaş">
               <Share2 />
             </Button>
           )}
@@ -125,7 +136,7 @@ export function ConversationPage() {
 
       {isOwner && (
         <div className="flex justify-end">
-          <OwnerActions conversation={conversation} onShare={() => setShareOpen(true)} onDeleted={() => navigate('/panel')} />
+          <OwnerActions conversation={conversation} onShare={openShare} onDeleted={() => navigate('/panel')} />
         </div>
       )}
 
@@ -135,6 +146,7 @@ export function ConversationPage() {
             conversationId={conversation.id}
             placeholder={isOwner ? 'Anonim mesaja yanıtını yaz...' : 'Anonim yanıtını yaz...'}
             submitLabel={isOwner ? 'Yanıtla ve yayınla' : 'Anonim yanıtla'}
+            anonymous={isSender}
             onReplied={(updated) => {
               updateConversation(updated)
               toast.success(isOwner ? 'Yanıtın yayınlandı.' : 'Yanıtın gönderildi.')
@@ -204,6 +216,11 @@ export function ConversationPage() {
       </Dialog>
 
       <ReportDialog conversationId={conversation.id} open={reportOpen} onOpenChange={setReportOpen} />
+      {conversationShareOpen && (
+        <Suspense fallback={null}>
+          <ConversationShareDialog conversationId={conversation.id} open={conversationShareOpen} onOpenChange={setConversationShareOpen} />
+        </Suspense>
+      )}
       <ShareDialog
         open={shareOpen}
         onOpenChange={setShareOpen}

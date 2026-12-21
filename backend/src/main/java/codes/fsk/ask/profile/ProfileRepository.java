@@ -4,7 +4,11 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Pageable;
+import jakarta.persistence.LockModeType;
+import jakarta.persistence.QueryHint;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -13,6 +17,18 @@ public interface ProfileRepository extends JpaRepository<Profile, UUID> {
     Optional<Profile> findByUsernameNormalized(String usernameNormalized);
 
     Optional<Profile> findByUserId(UUID userId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @QueryHints(@QueryHint(
+            name = "jakarta.persistence.cache.retrieveMode", value = "BYPASS"))
+    @Query("select p from Profile p where p.userId = :userId")
+    Optional<Profile> findLockedByUserId(@Param("userId") UUID userId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @QueryHints(@QueryHint(
+            name = "jakarta.persistence.cache.retrieveMode", value = "BYPASS"))
+    @Query("select p from Profile p where p.id = :id")
+    Optional<Profile> findLockedById(@Param("id") UUID id);
 
     boolean existsByUsernameNormalized(String usernameNormalized);
 

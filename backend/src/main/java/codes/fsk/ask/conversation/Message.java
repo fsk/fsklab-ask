@@ -53,6 +53,9 @@ public class Message {
     @Column(name = "approved_at")
     private Instant approvedAt;
 
+    @Column(name = "moderation_revision", nullable = false)
+    private long moderationRevision;
+
     public Message(UUID conversationId, String senderType, String content, String moderationStatus,
                    boolean flagged, int position) {
         Instant now = Instant.now();
@@ -75,12 +78,18 @@ public class Message {
     public boolean isAnonymous() { return ANONYMOUS.equals(senderType); }
 
     public void approve() {
+        if (!APPROVED.equals(this.moderationStatus)) {
+            this.moderationRevision++;
+        }
         this.moderationStatus = APPROVED;
         this.approvedAt = Instant.now();
         this.updatedAt = this.approvedAt;
     }
 
     public void reject() {
+        if (!REJECTED.equals(this.moderationStatus)) {
+            this.moderationRevision++;
+        }
         this.moderationStatus = REJECTED;
         this.updatedAt = Instant.now();
     }

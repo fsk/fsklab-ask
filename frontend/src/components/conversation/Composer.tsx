@@ -1,13 +1,14 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { EyeOff, Globe2, Loader2, Send, Smartphone, Sparkles } from 'lucide-react'
 import { ApiError, api, errorMessage } from '@/lib/api'
-import type { SubmissionResult } from '@/lib/types'
+import type { ConversationView, SubmissionResult } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/form'
 import { Captcha } from '@/components/common/Captcha'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useConfig } from '@/components/common/Auth'
+import { clearIdempotencyKey, idempotencyKeyFor, initializeAnonymousSession } from '@/lib/idempotency'
 
 export function AnonymousComposer({
   username,
@@ -27,12 +28,18 @@ export function AnonymousComposer({
   const [captchaReset, setCaptchaReset] = useState(0)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const sending = useRef(false)
+  const storageKey = `ask-idempotency:submit:${username}`
 
   const length = Array.from(content).length
+  const captchaAlwaysRequired = Boolean(config?.captcha.alwaysRequired)
+  const showCaptcha = captchaVisible || captchaAlwaysRequired
+  const tooLong = length > max
   function submit(event: React.FormEvent) {
     event.preventDefault()
     setError(null)
-    if (!content.trim()) {
+    const contentMissing = !content.trim()
+    if (contentMissing) {
       setError('Mesajını yazmalısın.')
       return
     }
@@ -40,26 +47,41 @@ export function AnonymousComposer({
   }
 
   async function sendConfirmed() {
+    if (sending.current) return
+    sending.current = true
     setLoading(true)
     setError(null)
+    const key = idempotencyKeyFor(storageKey, content)
     try {
-      const result = await api.post<SubmissionResult>(`/api/public/profiles/${encodeURIComponent(username)}/conversations`, {
+      await initializeAnonymousSession()
+      const encodedUsername = encodeURIComponent(username)
+      const result = await api.post<SubmissionResult>(`/api/public/profiles/${encodedUsername}/conversations`, {
         content,
         acknowledgedPublic: true,
         captchaToken,
-      })
+      }, { 'Idempotency-Key': key })
+      clearIdempotencyKey(storageKey)
       setNoticeOpen(false)
       setContent('')
       setCaptchaToken(null)
       setCaptchaReset((value) => value + 1)
       onSubmitted(result)
     } catch (err) {
-      if (err instanceof ApiError && (err.code === 'CAPTCHA_REQUIRED' || err.code === 'CAPTCHA_FAILED')) {
+      const captchaError = err instanceof ApiError && (err.code === 'CAPTCHA_REQUIRED' || err.code === 'CAPTCHA_FAILED')
+      if (captchaError) {
         setCaptchaVisible(true)
         setCaptchaReset((value) => value + 1)
       }
+      const rejectedClientRequest = err instanceof ApiError
+        && err.status >= 400
+        && err.status < 500
+        && err.code !== 'IDEMPOTENCY_KEY_REUSED'
+      if (rejectedClientRequest) {
+        clearIdempotencyKey(storageKey)
+      }
       setError(errorMessage(err))
     } finally {
+      sending.current = false
       setLoading(false)
     }
   }
@@ -83,16 +105,16 @@ export function AnonymousComposer({
       />
       <div id="anonymous-message-help" className="mt-1.5 flex items-center justify-between text-xs text-muted-foreground">
         <span>Mesajın anonim olarak iletilir.</span>
-        <span className={cn(length > max && 'text-destructive')}>{length}/{max}</span>
+        <span className={cn(tooLong && 'text-destructive')}>{length}/{max}</span>
       </div>
 
       <div className="mt-3">
-        <Captcha visible={captchaVisible || Boolean(config?.captcha.alwaysRequired)} onToken={setCaptchaToken} resetKey={captchaReset} />
+        <Captcha visible={showCaptcha} onToken={setCaptchaToken} resetKey={captchaReset} />
       </div>
 
       {error && <p role="alert" className="mt-3 text-sm text-destructive">{error}</p>}
 
-      <Button type="submit" variant="brand" size="lg" className="mt-4 w-full" disabled={loading || length > max}>
+      <Button type="submit" variant="brand" size="lg" className="mt-4 w-full" disabled={loading || tooLong}>
         {loading ? <Loader2 className="animate-spin" /> : <Send />}
         Anonim gönder
       </Button>
@@ -154,76 +176,189 @@ export function AnonymousComposer({
   )
 }
 
+const replyDrafts = new Map<string, string>()
+
 export function ReplyComposer({
   conversationId,
   placeholder,
   onReplied,
   submitLabel = 'Yanıtla',
+  anonymous = false,
+  collapsible = false,
 }: {
   conversationId: string
   placeholder: string
-  onReplied: (conversation: import('@/lib/types').ConversationView) => void
+  onReplied: (conversation: ConversationView) => void
   submitLabel?: string
+  anonymous?: boolean
+  collapsible?: boolean
 }) {
   const { data: config } = useConfig()
   const max = config?.messageMaxLength ?? 1000
-  const [content, setContent] = useState('')
+  const [content, setContentState] = useState(() => replyDrafts.get(conversationId) ?? '')
+  const [expanded, setExpanded] = useState(!collapsible)
+  const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const toggleRef = useRef<HTMLButtonElement>(null)
+  const focusAfterOpen = useRef(false)
+  const focusAfterClose = useRef(false)
+
+  function setContent(value: string) {
+    setContentState(value)
+    if (value) replyDrafts.set(conversationId, value)
+    else replyDrafts.delete(conversationId)
+  }
+
+  useEffect(() => {
+    const textarea = textareaRef.current
+    if (!textarea || !expanded) return
+    textarea.style.height = 'auto'
+    const nextHeight = Math.min(Math.max(textarea.scrollHeight, 72), 192)
+    textarea.style.height = `${nextHeight}px`
+    textarea.style.overflowY = textarea.scrollHeight > 192 ? 'auto' : 'hidden'
+  }, [content, expanded])
+
+  useEffect(() => {
+    if (expanded && focusAfterOpen.current) {
+      focusAfterOpen.current = false
+      textareaRef.current?.focus({ preventScroll: true })
+      textareaRef.current?.scrollIntoView({ block: 'nearest' })
+    }
+    if (!expanded && focusAfterClose.current) {
+      focusAfterClose.current = false
+      toggleRef.current?.focus({ preventScroll: true })
+    }
+  }, [expanded])
+
+  function collapse() {
+    if (loading) return
+    focusAfterClose.current = true
+    setExpanded(false)
+  }
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [captchaToken, setCaptchaToken] = useState<string | null>(null)
   const [captchaVisible, setCaptchaVisible] = useState(false)
   const [resetKey, setResetKey] = useState(0)
+  const sending = useRef(false)
+  const storageKey = `ask-idempotency:reply:${conversationId}`
   const length = Array.from(content).length
+  const captchaAlwaysRequired = Boolean(config?.captcha.alwaysRequired)
+  const showCaptcha = captchaVisible || captchaAlwaysRequired
+  const contentMissing = !content.trim()
+  const tooLong = length > max
+  const submitDisabled = loading || contentMissing || tooLong
 
   async function submit(event: React.FormEvent) {
     event.preventDefault()
-    if (!content.trim()) {
-      setError('Yanıtını yazmalısın.')
+    const replyMissing = !content.trim()
+    const cannotSubmit = replyMissing || sending.current
+    if (cannotSubmit) {
+      if (replyMissing) setError('Yanıtını yazmalısın.')
       return
     }
+    sending.current = true
     setLoading(true)
     setError(null)
+    const key = idempotencyKeyFor(storageKey, content)
     try {
-      const conversation = await api.post<import('@/lib/types').ConversationView>(`/api/conversations/${conversationId}/replies`, {
+      if (anonymous) {
+        await initializeAnonymousSession()
+      }
+      const conversation = await api.post<ConversationView>(`/api/conversations/${conversationId}/replies`, {
         content,
         captchaToken,
-      })
+      }, { 'Idempotency-Key': key })
+      clearIdempotencyKey(storageKey)
       setContent('')
       setCaptchaToken(null)
       setResetKey((value) => value + 1)
+      if (collapsible) {
+        focusAfterClose.current = true
+        setExpanded(false)
+      }
       onReplied(conversation)
     } catch (err) {
-      if (err instanceof ApiError && (err.code === 'CAPTCHA_REQUIRED' || err.code === 'CAPTCHA_FAILED')) {
+      const captchaError = err instanceof ApiError && (err.code === 'CAPTCHA_REQUIRED' || err.code === 'CAPTCHA_FAILED')
+      if (captchaError) {
         setCaptchaVisible(true)
+      }
+      const rejectedClientRequest = err instanceof ApiError
+        && err.status >= 400
+        && err.status < 500
+        && err.code !== 'IDEMPOTENCY_KEY_REUSED'
+      if (rejectedClientRequest) {
+        clearIdempotencyKey(storageKey)
       }
       setError(errorMessage(err))
     } finally {
+      sending.current = false
       setLoading(false)
     }
   }
 
   return (
-    <form onSubmit={submit} className="rounded-3xl border border-border bg-card p-3 sm:p-4">
+    <div className={cn('min-w-0', collapsible && !expanded && 'contents', collapsible && expanded && 'order-last basis-full')}>
+      {collapsible && !expanded && (
+        <Button
+          ref={toggleRef}
+          type="button"
+          variant="outline"
+          size="sm"
+          className="min-h-11"
+          aria-expanded={false}
+          aria-controls={`reply-form-${conversationId}`}
+          onClick={() => {
+            focusAfterOpen.current = true
+            setExpanded(true)
+          }}
+        >
+          <Send />
+          Yanıtla
+          {content.trim() && <span className="font-normal text-muted-foreground">· taslak</span>}
+        </Button>
+      )}
+    <form
+      id={`reply-form-${conversationId}`}
+      onSubmit={submit}
+      hidden={collapsible && !expanded}
+      className={cn('rounded-2xl border border-border bg-background/60 p-2 sm:p-3', collapsible && !expanded && 'hidden')}
+      onKeyDown={(event) => {
+        if (collapsible && event.key === 'Escape') {
+          event.preventDefault()
+          collapse()
+        }
+      }}
+    >
       <label htmlFor={`reply-${conversationId}`} className="sr-only">Yanıt</label>
       <Textarea
+        ref={textareaRef}
         id={`reply-${conversationId}`}
         value={content}
         onChange={(event) => setContent(event.target.value)}
         placeholder={placeholder}
-        className="min-h-24 border-0 bg-transparent px-2 focus-visible:outline-none"
+        rows={2}
+        className="min-h-[4.5rem] border-0 bg-transparent px-2 focus-visible:outline-none"
         onFocus={(event) => {
           setTimeout(() => event.target.scrollIntoView({ block: 'center', behavior: 'smooth' }), 250)
         }}
       />
-      <Captcha visible={captchaVisible || Boolean(config?.captcha.alwaysRequired)} onToken={setCaptchaToken} resetKey={resetKey} />
+      <Captcha visible={showCaptcha} onToken={setCaptchaToken} resetKey={resetKey} />
       {error && <p role="alert" className="px-2 text-sm text-destructive">{error}</p>}
       <div className="mt-2 flex items-center justify-between gap-3 px-1">
-        <span className={cn('text-xs text-muted-foreground', length > max && 'text-destructive')}>{length}/{max}</span>
-        <Button type="submit" variant="brand" disabled={loading || !content.trim() || length > max}>
-          {loading ? <Loader2 className="animate-spin" /> : <Send />}
-          {submitLabel}
-        </Button>
+        <span className={cn('text-xs text-muted-foreground', tooLong && 'text-destructive')}>{length}/{max}</span>
+        <div className="flex items-center gap-2">
+          {collapsible && (
+            <Button type="button" variant="ghost" onClick={collapse} disabled={loading}>
+              Kapat
+            </Button>
+          )}
+          <Button type="submit" variant="brand" disabled={submitDisabled}>
+            {loading ? <Loader2 className="animate-spin" /> : <Send />}
+            {submitLabel}
+          </Button>
+        </div>
       </div>
     </form>
+    </div>
   )
 }

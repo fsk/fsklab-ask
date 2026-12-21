@@ -1,5 +1,8 @@
 package codes.fsk.ask.support;
 
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockServletContext;
+import java.util.UUID;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.Cookie;
@@ -23,6 +26,7 @@ public class TestClient {
     private final Map<String, Cookie> cookies = new LinkedHashMap<>();
     private MockHttpSession session;
     public String forwardedFor = "203.0.113." + (int) (Math.random() * 200 + 1);
+    public boolean automaticSubmissionContract = true;
 
     public TestClient(MockMvc mvc, ObjectMapper mapper) {
         this.mvc = mvc;
@@ -59,6 +63,23 @@ public class TestClient {
     }
 
     public MvcResult perform(MockHttpServletRequestBuilder builder, Object body) throws Exception {
+        MockHttpServletRequest preview = builder.buildRequest(
+                new MockServletContext());
+        String path = preview.getRequestURI();
+        boolean submission = "POST".equals(preview.getMethod())
+                && path.matches("^/api/public/profiles/[^/]+/conversations$");
+        boolean reply = "POST".equals(preview.getMethod())
+                && path.matches("^/api/conversations/[^/]+/replies$");
+        boolean initializeSession = automaticSubmissionContract && submission;
+        if (initializeSession) {
+            initializeAnonymousSession();
+        }
+        boolean addIdempotencyKey = automaticSubmissionContract
+                && (submission || reply)
+                && preview.getHeader("Idempotency-Key") == null;
+        if (addIdempotencyKey) {
+            builder.header("Idempotency-Key", UUID.randomUUID().toString());
+        }
         builder.with(request -> {
             request.setRemoteAddr(forwardedFor);
             if (!cookies.isEmpty()) {
@@ -100,6 +121,24 @@ public class TestClient {
         return result;
     }
 
+    public void initializeAnonymousSession() throws Exception {
+        MockHttpServletRequestBuilder initialization = post("/api/anonymous/session");
+        MvcResult result = performWithoutContract(initialization);
+        if (result.getResponse().getStatus() != 204) {
+            throw new IllegalStateException("Anonim oturum başlatılamadı: " + result.getResponse().getStatus());
+        }
+    }
+
+    private MvcResult performWithoutContract(MockHttpServletRequestBuilder builder) throws Exception {
+        boolean previous = automaticSubmissionContract;
+        automaticSubmissionContract = false;
+        try {
+            return perform(builder, Map.of());
+        } finally {
+            automaticSubmissionContract = previous;
+        }
+    }
+
     private String cookieHeader() {
         return cookies.values().stream()
                 .map(cookie -> cookie.getName() + "=" + cookie.getValue())
@@ -139,6 +178,10 @@ public class TestClient {
 
     public void removeCookie(String name) {
         cookies.remove(name);
+    }
+
+    public String sessionId() {
+        return session == null ? null : session.getId();
     }
 
     public void invalidateSessionOnServerSide() {

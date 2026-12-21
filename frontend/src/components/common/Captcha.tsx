@@ -43,16 +43,21 @@ export function Captcha({
   const enabled = Boolean(config?.captcha.enabled && config.captcha.siteKey && visible)
 
   useEffect(() => {
-    if (!enabled || !container.current) return
+    const cannotRender = !enabled || !container.current
+    if (cannotRender) return
     let cancelled = false
     loadScript()
       .then(() => {
-        if (cancelled || !container.current || !window.turnstile || !config?.captcha.siteKey) return
+        const element = container.current
+        const turnstile = window.turnstile
+        const siteKey = config?.captcha.siteKey
+        const unavailable = cancelled || !element || !turnstile || !siteKey
+        if (unavailable) return
         if (widgetId.current) {
-          window.turnstile.remove(widgetId.current)
+          turnstile.remove(widgetId.current)
         }
-        widgetId.current = window.turnstile.render(container.current, {
-          sitekey: config.captcha.siteKey,
+        widgetId.current = turnstile.render(element, {
+          sitekey: siteKey,
           language: 'tr',
           theme: document.documentElement.classList.contains('dark') ? 'dark' : 'light',
           callback: (token: string) => onToken(token),

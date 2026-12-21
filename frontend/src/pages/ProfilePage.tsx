@@ -78,7 +78,10 @@ export function ProfilePage() {
   const profileQuery = useQuery({
     queryKey: ['public-profile', username.toLowerCase()],
     queryFn: () => api.get<PublicProfile>(`/api/public/profiles/${encodeURIComponent(username)}`),
-    retry: (count, error) => !(error instanceof ApiError && error.status === 404) && count < 2,
+    retry: (count, error) => {
+      const notFound = error instanceof ApiError && error.status === 404
+      return !notFound && count < 2
+    },
   })
 
   const feed = useInfiniteQuery({
@@ -93,7 +96,8 @@ export function ProfilePage() {
   })
 
   useEffect(() => {
-    if (!profileQuery.isSuccess || profileQuery.data.isOwner) return
+    const skipView = !profileQuery.isSuccess || profileQuery.data.isOwner
+    if (skipView) return
     api.post(`/api/public/profiles/${encodeURIComponent(username)}/views`).catch(() => undefined)
   }, [profileQuery.isSuccess, profileQuery.data?.isOwner, username])
 
@@ -115,6 +119,22 @@ export function ProfilePage() {
 
   const profile = profileQuery.data!
   const conversations = feed.data?.pages.flatMap((page) => page.items) ?? []
+
+  let emptyFeedMessage = 'Cevaplanmamış konuşma yok.'
+  if (filter === 'ALL') {
+    emptyFeedMessage = 'Henüz yayınlanmış konuşma yok.'
+  } else if (filter === 'ANSWERED') {
+    emptyFeedMessage = 'Henüz cevaplanmış konuşma yok.'
+  }
+  const visitorCanSend = profile.anonymousMessagesEnabled && !profile.isOwner
+  const emptyFeedHint = visitorCanSend
+    ? 'İlk anonim mesajı sen gönderebilirsin.'
+    : 'Yeni konuşmalar burada görünecek.'
+
+  let shareInitialType: 'QUESTION_ANSWER' | 'QUESTION' | 'PROFILE_INVITATION' = 'PROFILE_INVITATION'
+  if (shareConversation) {
+    shareInitialType = shareConversation.answered ? 'QUESTION_ANSWER' : 'QUESTION'
+  }
 
   return (
     <div className="space-y-8">
@@ -221,10 +241,10 @@ export function ProfilePage() {
           <div className="rounded-3xl border border-dashed border-border px-6 py-12 text-center">
             <MessagesSquare className="mx-auto mb-3 size-8 text-muted-foreground" aria-hidden />
             <p className="font-semibold">
-              {filter === 'ALL' ? 'Henüz yayınlanmış konuşma yok.' : filter === 'ANSWERED' ? 'Henüz cevaplanmış konuşma yok.' : 'Cevaplanmamış konuşma yok.'}
+              {emptyFeedMessage}
             </p>
             <p className="mt-1 text-sm text-muted-foreground">
-              {profile.anonymousMessagesEnabled && !profile.isOwner ? 'İlk anonim mesajı sen gönderebilirsin.' : 'Yeni konuşmalar burada görünecek.'}
+              {emptyFeedHint}
             </p>
           </div>
         )}
@@ -266,7 +286,7 @@ export function ProfilePage() {
           profileUrl: profile.profileUrl,
           invitationText: profile.questionPrompt,
           conversation: shareConversation ?? undefined,
-          initialType: shareConversation ? (shareConversation.answered ? 'QUESTION_ANSWER' : 'QUESTION') : 'PROFILE_INVITATION',
+          initialType: shareInitialType,
         }}
       />
     </div>

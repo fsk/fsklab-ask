@@ -31,12 +31,12 @@ COPY --from=frontend --chown=ask:ask /frontend/dist/ /app/frontend/
 ENV FRONTEND_DIR=/app/frontend \
     UPLOAD_DIR=/app/uploads \
     SERVER_PORT=8080 \
-    JAVA_OPTS="-XX:MaxRAMPercentage=70 -Djava.awt.headless=true"
+    JAVA_OPTS="-Xms128m -Xmx768m -XX:MaxMetaspaceSize=192m -Djava.awt.headless=true"
 
 USER ask
 EXPOSE 8080
 
 HEALTHCHECK --interval=15s --timeout=5s --start-period=40s --retries=5 \
-  CMD curl -fsS http://127.0.0.1:8080/actuator/health/readiness || exit 1
+  CMD curl -fsS http://127.0.0.1:8080/actuator/health | grep -q '"status":"UP"' || exit 1
 
 ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar /app/ask-backend.jar"]

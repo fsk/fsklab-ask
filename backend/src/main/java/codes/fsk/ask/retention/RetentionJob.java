@@ -1,5 +1,6 @@
 package codes.fsk.ask.retention;
 
+import codes.fsk.ask.conversation.IdempotencyRepository;
 import codes.fsk.ask.analytics.AnalyticsRepositories.ProfileViewRepository;
 import codes.fsk.ask.analytics.AnalyticsRepositories.UserActivityRepository;
 import codes.fsk.ask.anonymous.AnonymousSessionRepository;
@@ -29,6 +30,7 @@ public class RetentionJob {
     private final NotificationRepository notifications;
     private final ReportRepository reports;
     private final UserActivityRepository activity;
+    private final IdempotencyRepository idempotency;
 
     @Scheduled(cron = "${app.retention.cron:0 20 3 * * *}")
     @Transactional
@@ -38,13 +40,22 @@ public class RetentionJob {
         }
         AppProperties.Retention retention = properties.retention();
         Instant now = Instant.now();
-        int deletedConversations = conversations.purgeDeletedBefore(now.minus(retention.deletedConversationDays(), ChronoUnit.DAYS));
-        int sessions = anonymousSessions.deleteExpiredUnreferenced(now.minus(1, ChronoUnit.DAYS));
-        int profileViews = views.deleteOlderThan(now.minus(retention.profileViewDays(), ChronoUnit.DAYS));
-        int notificationCount = notifications.deleteOlderThan(now.minus(retention.notificationDays(), ChronoUnit.DAYS));
-        int reportCount = reports.deleteResolvedBefore(now.minus(retention.resolvedReportDays(), ChronoUnit.DAYS));
-        int activityCount = activity.deleteOlderThan(LocalDate.now(ZoneOffset.UTC).minusDays(retention.profileViewDays()));
-        log.info("Saklama temizliği tamamlandı: konuşma={}, anonim oturum={}, görüntülenme={}, bildirim={}, rapor={}, etkinlik={}",
-                deletedConversations, sessions, profileViews, notificationCount, reportCount, activityCount);
+        Instant deletedConversationCutoff = now.minus(retention.deletedConversationDays(), ChronoUnit.DAYS);
+        Instant expiredSessionCutoff = now.minus(1, ChronoUnit.DAYS);
+        Instant profileViewCutoff = now.minus(retention.profileViewDays(), ChronoUnit.DAYS);
+        Instant notificationCutoff = now.minus(retention.notificationDays(), ChronoUnit.DAYS);
+        Instant reportCutoff = now.minus(retention.resolvedReportDays(), ChronoUnit.DAYS);
+        LocalDate activityCutoff = LocalDate.now(ZoneOffset.UTC).minusDays(retention.profileViewDays());
+        Instant idempotencyCutoff = now.minus(7, ChronoUnit.DAYS);
+
+        int deletedConversations = conversations.purgeDeletedBefore(deletedConversationCutoff);
+        int sessions = anonymousSessions.deleteExpiredUnreferenced(expiredSessionCutoff);
+        int profileViews = views.deleteOlderThan(profileViewCutoff);
+        int notificationCount = notifications.deleteOlderThan(notificationCutoff);
+        int reportCount = reports.deleteResolvedBefore(reportCutoff);
+        int activityCount = activity.deleteOlderThan(activityCutoff);
+        int idempotencyCount = idempotency.deleteOlderThan(idempotencyCutoff);
+        log.info("Saklama temizliği tamamlandı: konuşma={}, anonim oturum={}, görüntülenme={}, bildirim={}, rapor={}, etkinlik={}, istek anahtarı={}",
+                deletedConversations, sessions, profileViews, notificationCount, reportCount, activityCount, idempotencyCount);
     }
 }

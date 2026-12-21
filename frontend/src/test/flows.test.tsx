@@ -85,6 +85,7 @@ beforeEach(() => {
     if (url.startsWith('/api/config')) return { body: config }
     if (url.startsWith('/api/auth/me')) return { body: anonymousMe }
     if (url.startsWith('/api/auth/csrf')) return { body: { headerName: 'X-XSRF-TOKEN', token: 'test-token' } }
+    if (url === '/api/anonymous/session') return { status: 204, body: null }
     return undefined
   }
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -315,25 +316,27 @@ describe('Hesap girişi', () => {
       if (url.startsWith('/api/config')) return { body: config }
       if (url.startsWith('/api/auth/me')) return { body: anonymousMe }
       if (url.startsWith('/api/auth/csrf')) return { body: { headerName: 'X-XSRF-TOKEN', token: 'test-token' } }
-      if (url.startsWith('/api/auth/register')) return { status: 201, body: { authenticated: true, onboarded: false, isAdmin: false, user: { name: 'Deniz', email: 'deniz@example.com', pictureUrl: null }, profile: null } }
-      if (url.startsWith('/api/usernames/')) return { body: { available: true } }
+      if (url.startsWith('/api/auth/register')) return { status: 201, body: { verificationRequired: true, email: 'deniz@example.com', message: 'E-posta adresine bir doğrulama bağlantısı gönderdik.' } }
+      if (url.startsWith('/api/public/usernames/')) return { body: { available: true, reason: null } }
       return undefined
     }
     renderApp('/giris?kayit=1')
 
-    expect(await screen.findByRole('heading', { name: "Ask'e hoş geldin" })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: "ask'e hoş geldin" })).toBeInTheDocument()
     expect(screen.queryByText(/Google/)).not.toBeInTheDocument()
-    await user.type(screen.getByLabelText('Ad'), 'Deniz')
+    expect(screen.queryByLabelText('Şifre')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Şifre tekrarı')).not.toBeInTheDocument()
+    await user.type(screen.getByLabelText('Kullanıcı adı'), 'd')
     await user.type(screen.getByLabelText('E-posta'), 'deniz@example.com')
-    await user.type(screen.getByLabelText('Şifre'), 'guclu-sifre-123')
-    await user.click(screen.getByRole('button', { name: 'Hesap oluştur' }))
+    await user.click(screen.getByRole('button', { name: 'Devam et' }))
 
     await waitFor(() => {
       const call = calls.find((item) => item.url === '/api/auth/register')
       expect(call).toBeDefined()
-      expect(JSON.parse(String(call?.init?.body))).toEqual({ email: 'deniz@example.com', password: 'guclu-sifre-123', name: 'Deniz' })
+      expect(JSON.parse(String(call?.init?.body))).toEqual({ email: 'deniz@example.com', username: 'd' })
     })
-    expect(await screen.findByRole('heading', { name: 'Profilini oluştur' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'E-postanı kontrol et' })).toBeInTheDocument()
+    expect(screen.getByText('E-posta adresine bir doğrulama bağlantısı gönderdik. Hesabını oluşturmak için gelen kutunu kontrol et.')).toBeInTheDocument()
   })
 
   it('giriş formunda hatalı bilgileri bildirir', async () => {
@@ -356,6 +359,6 @@ describe('Hesap girişi', () => {
 describe('Korumalı sayfalar', () => {
   it('giriş yapmamış kullanıcıyı panelden giriş sayfasına yönlendirir', async () => {
     renderApp('/panel')
-    await waitFor(() => expect(screen.getByRole('heading', { name: "Ask'e hoş geldin" })).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByRole('heading', { name: "ask'e hoş geldin" })).toBeInTheDocument())
   })
 })

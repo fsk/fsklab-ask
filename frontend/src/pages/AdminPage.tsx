@@ -15,6 +15,12 @@ function reasonLabel(reason: string) {
   return REPORT_REASONS.find((item) => item.value === reason)?.label ?? reason
 }
 
+function statusLabel(status: string) {
+  if (status === 'OPEN') return 'Açık'
+  if (status === 'RESOLVED') return 'Çözüldü'
+  return 'Reddedildi'
+}
+
 export function AdminPage() {
   const queryClient = useQueryClient()
   const [status, setStatus] = useState('OPEN')
@@ -108,7 +114,7 @@ export function AdminPage() {
             <article key={report.id} className="rounded-3xl border border-border bg-card p-4">
               <div className="flex flex-wrap items-center gap-2">
                 <Badge tone="brand">{reasonLabel(report.reason)}</Badge>
-                <Badge>{report.status === 'OPEN' ? 'Açık' : report.status === 'RESOLVED' ? 'Çözüldü' : 'Reddedildi'}</Badge>
+                <Badge>{statusLabel(report.status)}</Badge>
                 {report.conversationStatus && <Badge tone={report.conversationStatus === 'HIDDEN' ? 'danger' : 'neutral'}>{report.conversationStatus}</Badge>}
                 <span className="ml-auto text-xs text-muted-foreground">{formatRelative(report.createdAt)}</span>
               </div>

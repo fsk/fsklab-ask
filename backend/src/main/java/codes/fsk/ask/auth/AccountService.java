@@ -1,16 +1,17 @@
 package codes.fsk.ask.auth;
 
-import codes.fsk.ask.analytics.AnalyticsEntities.UserActivity;
 import codes.fsk.ask.common.ApiException;
 import codes.fsk.ask.analytics.AnalyticsRepositories.UserActivityRepository;
 import codes.fsk.ask.config.AppProperties;
 import codes.fsk.ask.profile.Profile;
 import codes.fsk.ask.profile.ProfileRepository;
+import codes.fsk.ask.profile.ProfileService;
 import codes.fsk.ask.user.UserAccount;
 import codes.fsk.ask.user.UserRepository;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -25,6 +26,7 @@ public class AccountService {
 
     private final UserRepository users;
     private final ProfileRepository profiles;
+    private final ProfileService profileService;
     private final UserActivityRepository activity;
     private final AppProperties properties;
 
@@ -33,12 +35,16 @@ public class AccountService {
 
     @Transactional
     public UserAccount register(String email, String password, String name) {
-        if (users.findActiveByEmail(email).isPresent()) {
+        boolean emailTaken = users.findActiveByEmail(email).isPresent();
+        if (emailTaken) {
             throw ApiException.conflict("EMAIL_TAKEN", "Bu e-posta adresiyle zaten bir hesap var. Giriş yapabilirsin.");
         }
-        UserAccount user = new UserAccount("local:" + UUID.randomUUID(), email, name, null);
-        user.setPasswordHash(passwordEncoder.encode(password));
-        boolean admin = properties.adminEmailSet().contains(email.toLowerCase(Locale.ROOT));
+        String subject = "local:" + UUID.randomUUID();
+        UserAccount user = new UserAccount(subject, email, name, null);
+        String passwordHash = passwordEncoder.encode(password);
+        user.setPasswordHash(passwordHash);
+        String normalizedEmail = email.toLowerCase(Locale.ROOT);
+        boolean admin = properties.adminEmailSet().contains(normalizedEmail);
         user.setRole(admin ? "ADMIN" : "USER");
         try {
             return users.saveAndFlush(user);
@@ -50,9 +56,11 @@ public class AccountService {
     @Transactional(readOnly = true)
     public UserAccount authenticate(String email, String password) {
         UserAccount user = users.findActiveByEmail(email).orElse(null);
-        String hash = user == null || user.getPasswordHash() == null ? dummyHash : user.getPasswordHash();
+        boolean passwordMissing = user == null || user.getPasswordHash() == null;
+        String hash = passwordMissing ? dummyHash : user.getPasswordHash();
         boolean matches = passwordEncoder.matches(password, hash);
-        if (user == null || user.getPasswordHash() == null || !matches) {
+        boolean invalidCredentials = passwordMissing || !matches;
+        if (invalidCredentials) {
             throw ApiException.unauthorized("E-posta veya şifre hatalı.");
         }
         return user;
@@ -61,51 +69,54 @@ public class AccountService {
     @Transactional
     public UserAccount upsertFromIdentity(String subject, String email, String name, String pictureUrl) {
         UserAccount user = users.findByGoogleSubject(subject).orElse(null);
-        if (user == null && email != null) {
+        boolean lookupByEmail = user == null && email != null;
+        if (lookupByEmail) {
             user = users.findActiveByEmail(email).orElse(null);
         }
         if (user == null) {
-            user = new UserAccount(subject, trim(email, 320), trim(name, 120), trim(pictureUrl, 1000));
+            String trimmedEmail = trim(email, 320);
+            String trimmedName = trim(name, 120);
+            String trimmedPictureUrl = trim(pictureUrl, 1000);
+            user = new UserAccount(subject, trimmedEmail, trimmedName, trimmedPictureUrl);
         } else {
-            user.updateGoogleProfile(trim(email, 320), trim(name, 120), trim(pictureUrl, 1000));
+            String trimmedEmail = trim(email, 320);
+            String trimmedName = trim(name, 120);
+            String trimmedPictureUrl = trim(pictureUrl, 1000);
+            user.updateGoogleProfile(trimmedEmail, trimmedName, trimmedPictureUrl);
         }
-        boolean admin = email != null && properties.adminEmailSet().contains(email.toLowerCase(Locale.ROOT));
+        boolean admin = false;
+        if (email != null) {
+            String normalizedEmail = email.toLowerCase(Locale.ROOT);
+            admin = properties.adminEmailSet().contains(normalizedEmail);
+        }
         user.setRole(admin ? "ADMIN" : "USER");
+        user.markEmailVerified();
         user.touch();
         return users.save(user);
     }
 
     @Transactional
     public void recordActivity(UUID userId) {
-        users.findById(userId).ifPresent(UserAccount::touch);
+        Optional<UserAccount> user = users.findById(userId);
+        if (user.isEmpty()) {
+            return;
+        }
+        user.get().touch();
         LocalDate today = LocalDate.now(ZoneOffset.UTC);
-        if (!activity.existsById(new AnalyticsEntitiesId(userId, today).id())) {
-            try {
-                activity.save(new UserActivity(userId, today));
-            } catch (RuntimeException ignored) {
-                // Concurrent requests may insert the same daily activity row.
-            }
-        }
-    }
-
-    private record AnalyticsEntitiesId(UUID userId, LocalDate day) {
-        codes.fsk.ask.analytics.AnalyticsEntities.UserActivityId id() {
-            return new codes.fsk.ask.analytics.AnalyticsEntities.UserActivityId(userId, day);
-        }
+        activity.insertIfAbsent(userId, today);
     }
 
     @Transactional
     public void deleteAccount(UUID userId) {
-        profiles.findByUserId(userId).ifPresent(this::deleteProfileFiles);
-        profiles.findByUserId(userId).ifPresent(profiles::delete);
+        profiles.findLockedByUserId(userId).ifPresent(profile -> {
+            profileService.queueAvatarDeletion(profile);
+            profiles.delete(profile);
+            profiles.flush();
+        });
         users.findById(userId).ifPresent(user -> {
             user.markDeleted();
             users.save(user);
         });
-    }
-
-    private void deleteProfileFiles(Profile profile) {
-        // Uploaded avatar files are removed by the profile service before account deletion.
     }
 
     private static String trim(String value, int max) {
@@ -116,6 +127,7 @@ public class AccountService {
         if (trimmed.isEmpty()) {
             return null;
         }
-        return trimmed.length() > max ? trimmed.substring(0, max) : trimmed;
+        boolean tooLong = trimmed.length() > max;
+        return tooLong ? trimmed.substring(0, max) : trimmed;
     }
 }

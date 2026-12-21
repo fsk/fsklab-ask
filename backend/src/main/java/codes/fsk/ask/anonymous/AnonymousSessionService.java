@@ -26,11 +26,13 @@ public class AnonymousSessionService {
     @Transactional
     public Optional<AnonymousSession> resolve(HttpServletRequest request) {
         String token = readCookie(request);
-        if (token == null || token.length() < 32 || token.length() > 128) {
+        boolean invalidToken = token == null || token.length() < 32 || token.length() > 128;
+        if (invalidToken) {
             return Optional.empty();
         }
         Instant now = Instant.now();
-        return repository.findByTokenHash(CryptoUtils.sha256(token))
+        String tokenHash = CryptoUtils.sha256(token);
+        return repository.findByTokenHash(tokenHash)
                 .filter(session -> !session.isExpired(now));
     }
 
@@ -40,13 +42,17 @@ public class AnonymousSessionService {
         Instant now = Instant.now();
         if (existing.isPresent()) {
             AnonymousSession session = existing.get();
-            session.refresh(now, nextExpiry(session, now));
+            Instant expiry = nextExpiry(session, now);
+            session.refresh(now, expiry);
             return session;
         }
         String token = CryptoUtils.randomToken(32);
-        Instant expiry = now.plus(properties.anonymousSession().ttl());
-        AnonymousSession session = repository.save(new AnonymousSession(CryptoUtils.sha256(token), expiry));
-        writeCookie(response, token, properties.anonymousSession().ttl());
+        Duration ttl = properties.anonymousSession().ttl();
+        Instant expiry = now.plus(ttl);
+        String tokenHash = CryptoUtils.sha256(token);
+        AnonymousSession newSession = new AnonymousSession(tokenHash, expiry);
+        AnonymousSession session = repository.save(newSession);
+        writeCookie(response, token, ttl);
         return session;
     }
 
@@ -58,14 +64,28 @@ public class AnonymousSessionService {
             Instant expiry = nextExpiry(session, now);
             session.refresh(now, expiry);
             Duration remaining = Duration.between(now, expiry);
-            writeCookie(response, token, remaining.isNegative() ? Duration.ZERO : remaining);
+            Duration cookieAge = remaining.isNegative() ? Duration.ZERO : remaining;
+            writeCookie(response, token, cookieAge);
         });
     }
 
     private Instant nextExpiry(AnonymousSession session, Instant now) {
-        Instant sliding = now.plus(properties.anonymousSession().ttl());
-        Instant absolute = session.getCreatedAt().plus(properties.anonymousSession().maxLifetime());
-        return sliding.isBefore(absolute) ? sliding : absolute;
+        Duration ttl = properties.anonymousSession().ttl();
+        Duration maxLifetime = properties.anonymousSession().maxLifetime();
+        Instant sliding = now.plus(ttl);
+        Instant absolute = session.getCreatedAt().plus(maxLifetime);
+        boolean slidingEndsFirst = sliding.isBefore(absolute);
+        return slidingEndsFirst ? sliding : absolute;
+    }
+
+    public String tokenFrom(HttpServletRequest request) {
+        return readCookie(request);
+    }
+
+    public void writeSessionCookie(HttpServletResponse response, String token, AnonymousSession session) {
+        Duration remaining = Duration.between(Instant.now(), session.getExpiresAt());
+        Duration cookieAge = remaining.isNegative() ? Duration.ZERO : remaining;
+        writeCookie(response, token, cookieAge);
     }
 
     private String readCookie(HttpServletRequest request) {

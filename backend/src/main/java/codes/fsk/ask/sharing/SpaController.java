@@ -15,7 +15,7 @@ public class SpaController {
 
     private static final MediaType HTML = new MediaType(MediaType.TEXT_HTML, StandardCharsets.UTF_8);
 
-    private final OpenGraphController openGraph;
+    private final OpenGraphService openGraph;
 
     @GetMapping(value = {
             "/",
@@ -24,10 +24,19 @@ public class SpaController {
     }, produces = MediaType.TEXT_HTML_VALUE)
     public ResponseEntity<String> spa(HttpServletRequest request) {
         String path = request.getRequestURI();
+        String html = openGraph.renderIndex(path);
         return ResponseEntity.ok()
                 .contentType(HTML)
                 .cacheControl(CacheControl.noCache())
                 .header("X-Content-Type-Options", "nosniff")
-                .body(openGraph.renderIndex(path));
+                .header("Referrer-Policy", sensitivePath(path) ? "no-referrer" : "strict-origin-when-cross-origin")
+                .body(html);
+    }
+
+    private boolean sensitivePath(String path) {
+        return path.equals("/eposta-dogrula")
+                || path.equals("/sifre-sifirla")
+                || path.equals("/sifremi-unuttum")
+                || path.equals("/eposta-dogrulama-bekleniyor");
     }
 }

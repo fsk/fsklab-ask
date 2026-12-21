@@ -21,6 +21,18 @@ public final class AnalyticsRepositories {
 
         boolean existsByProfileIdAndViewerHashAndViewedOn(UUID profileId, String viewerHash, LocalDate viewedOn);
 
+        @Modifying(flushAutomatically = true)
+        @Query(value = """
+                insert into profile_views (id, profile_id, viewer_hash, viewed_on, created_at)
+                values (:id, :profileId, :viewerHash, :viewedOn, :createdAt)
+                on conflict (profile_id, viewer_hash, viewed_on) do nothing
+                """, nativeQuery = true)
+        int insertIfAbsent(@Param("id") UUID id,
+                           @Param("profileId") UUID profileId,
+                           @Param("viewerHash") String viewerHash,
+                           @Param("viewedOn") LocalDate viewedOn,
+                           @Param("createdAt") Instant createdAt);
+
         @Modifying
         @Query(value = "delete from profile_views where created_at < :before", nativeQuery = true)
         int deleteOlderThan(@Param("before") Instant before);
@@ -50,6 +62,14 @@ public final class AnalyticsRepositories {
 
     public interface UserActivityRepository extends JpaRepository<UserActivity, UserActivityId> {
         long countByActivityOn(LocalDate activityOn);
+
+        @Modifying(flushAutomatically = true)
+        @Query(value = """
+                insert into user_activity (user_id, activity_on)
+                values (:userId, :activityOn)
+                on conflict (user_id, activity_on) do nothing
+                """, nativeQuery = true)
+        int insertIfAbsent(@Param("userId") UUID userId, @Param("activityOn") LocalDate activityOn);
 
         @Query(value = "select activity_on, count(*) from user_activity where activity_on >= :since group by activity_on order by activity_on", nativeQuery = true)
         List<Object[]> daily(@Param("since") LocalDate since);

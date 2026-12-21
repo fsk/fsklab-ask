@@ -244,16 +244,19 @@ export async function renderShareCards(input: CardInput): Promise<HTMLCanvasElem
   const scale = landscape ? 1.15 : width / 1080
   const fontFamily = theme.font === 'serif' ? SERIF : SANS
 
-  const margin = Math.round((landscape ? 90 : 88) * (landscape ? 1 : scale))
-  const headerHeight = landscape
-    ? 150
-    : Math.round((input.format === 'INSTAGRAM_STORY' || input.format === 'WHATSAPP_STATUS' ? 330 : 240) * scale)
+  const baseMargin = landscape ? 90 : 88
+  const marginScale = landscape ? 1 : scale
+  const margin = Math.round(baseMargin * marginScale)
+  const tallFormat = input.format === 'INSTAGRAM_STORY' || input.format === 'WHATSAPP_STATUS'
+  const portraitHeaderHeight = Math.round((tallFormat ? 330 : 240) * scale)
+  const headerHeight = landscape ? 150 : portraitHeaderHeight
   const footerHeight = landscape ? 120 : Math.round(190 * scale)
   const contentTop = headerHeight
   const contentBottom = height - footerHeight
   const availableHeight = contentBottom - contentTop
 
-  const bodySize = Math.round((landscape ? 34 : input.type === 'PROFILE_INVITATION' ? 64 : 42) * scale)
+  const portraitBodySize = input.type === 'PROFILE_INVITATION' ? 64 : 42
+  const bodySize = Math.round((landscape ? 34 : portraitBodySize) * scale)
   const lineHeight = Math.round(bodySize * 1.38)
   const authorSize = Math.round((landscape ? 22 : 28) * scale)
   const bubblePaddingX = Math.round(40 * scale)
@@ -326,9 +329,8 @@ export async function renderShareCards(input: CardInput): Promise<HTMLCanvasElem
 
     // Header
     const logoSize = Math.round(64 * scale)
-    const headerY = landscape
-      ? 48
-      : Math.round((input.format === 'INSTAGRAM_STORY' || input.format === 'WHATSAPP_STATUS' ? 190 : 90) * scale)
+    const portraitHeaderY = Math.round((tallFormat ? 190 : 90) * scale)
+    const headerY = landscape ? 48 : portraitHeaderY
     ctx.fillStyle = theme.accent
     roundRect(ctx, margin, headerY, logoSize, logoSize, Math.round(18 * scale))
     ctx.fill()
@@ -339,7 +341,7 @@ export async function renderShareCards(input: CardInput): Promise<HTMLCanvasElem
     ctx.textAlign = 'left'
     ctx.fillStyle = theme.text
     ctx.font = `700 ${Math.round(36 * scale)}px ${fontFamily}`
-    ctx.fillText('Ask', margin + logoSize + Math.round(20 * scale), headerY + logoSize * 0.68)
+    ctx.fillText('ask', margin + logoSize + Math.round(20 * scale), headerY + logoSize * 0.68)
 
     ctx.textAlign = 'right'
     ctx.font = `700 ${Math.round(32 * scale)}px ${fontFamily}`
@@ -395,19 +397,27 @@ export async function renderShareCards(input: CardInput): Promise<HTMLCanvasElem
         ctx.fillStyle = block.owner ? theme.ownerBubble : theme.bubble
         roundRect(ctx, x, y, bubbleWidth, block.height, theme.radius)
         ctx.fill()
-        if (theme.bubbleBorder && (!block.owner || input.theme === 'NEWSPAPER' || input.theme === 'RETRO')) {
-          ctx.strokeStyle = theme.bubbleBorder
-          ctx.lineWidth = input.theme === 'NEWSPAPER' || input.theme === 'RETRO' ? Math.max(3, 4 * scale) : Math.max(2, 2 * scale)
+        const outlinedTheme = input.theme === 'NEWSPAPER' || input.theme === 'RETRO'
+        const borderColor = theme.bubbleBorder
+        const drawBorder = Boolean(borderColor) && (!block.owner || outlinedTheme)
+        if (drawBorder && borderColor) {
+          ctx.strokeStyle = borderColor
+          ctx.lineWidth = outlinedTheme ? Math.max(3, 4 * scale) : Math.max(2, 2 * scale)
           ctx.stroke()
         }
         if (input.theme === 'NEWSPAPER' && block.owner) {
           ctx.fillStyle = 'rgba(23,23,23,0.06)'
           ctx.fill()
         }
-        ctx.fillStyle = block.owner
-          ? input.theme === 'NEWSPAPER' ? theme.accent : input.theme === 'MIDNIGHT_DARK' ? '#b23a26' : 'rgba(255,255,255,0.78)'
-          : theme.accent
-        if (block.owner && input.theme === 'MINIMAL_LIGHT') ctx.fillStyle = '#f0b4a6'
+        let ownerAuthorColor = 'rgba(255,255,255,0.78)'
+        if (input.theme === 'NEWSPAPER') {
+          ownerAuthorColor = theme.accent
+        } else if (input.theme === 'MIDNIGHT_DARK') {
+          ownerAuthorColor = '#b23a26'
+        }
+        ctx.fillStyle = block.owner ? ownerAuthorColor : theme.accent
+        const minimalOwner = block.owner && input.theme === 'MINIMAL_LIGHT'
+        if (minimalOwner) ctx.fillStyle = '#f0b4a6'
         ctx.font = `700 ${authorSize}px ${fontFamily}`
         const author = block.continued ? `${block.author} · devamı` : block.author
         ctx.fillText(author, x + bubblePaddingX, y + bubblePaddingY + authorSize)
@@ -423,9 +433,8 @@ export async function renderShareCards(input: CardInput): Promise<HTMLCanvasElem
     }
 
     // Footer
-    const footerY = landscape
-      ? height - 52
-      : height - Math.round((input.format === 'INSTAGRAM_STORY' || input.format === 'WHATSAPP_STATUS' ? 190 : 86) * scale)
+    const portraitFooterOffset = Math.round((tallFormat ? 190 : 86) * scale)
+    const footerY = landscape ? height - 52 : height - portraitFooterOffset
     ctx.fillStyle = theme.text
     ctx.font = `700 ${Math.round(30 * scale)}px ${fontFamily}`
     ctx.textAlign = 'left'

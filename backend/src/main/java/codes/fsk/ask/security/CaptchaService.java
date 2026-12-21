@@ -3,6 +3,7 @@ package codes.fsk.ask.security;
 import codes.fsk.ask.common.ApiException;
 import codes.fsk.ask.config.AppProperties;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
@@ -49,15 +50,19 @@ public class CaptchaService {
 
     private boolean verify(String token) {
         try {
-            String body = "secret=" + URLEncoder.encode(properties.captcha().secretKey(), StandardCharsets.UTF_8)
-                    + "&response=" + URLEncoder.encode(token, StandardCharsets.UTF_8);
+            String secretKey = properties.captcha().secretKey();
+            String encodedSecret = URLEncoder.encode(secretKey, StandardCharsets.UTF_8);
+            String encodedToken = URLEncoder.encode(token, StandardCharsets.UTF_8);
+            String body = "secret=" + encodedSecret + "&response=" + encodedToken;
+            HttpRequest.BodyPublisher requestBody = HttpRequest.BodyPublishers.ofString(body);
             HttpRequest request = HttpRequest.newBuilder(VERIFY_URI)
                     .timeout(Duration.ofSeconds(8))
                     .header("Content-Type", "application/x-www-form-urlencoded")
-                    .POST(HttpRequest.BodyPublishers.ofString(body))
+                    .POST(requestBody)
                     .build();
             HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
-            JsonNode json = new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.body());
+            ObjectMapper objectMapper = new ObjectMapper();
+            JsonNode json = objectMapper.readTree(response.body());
             return json.path("success").asBoolean(false);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();

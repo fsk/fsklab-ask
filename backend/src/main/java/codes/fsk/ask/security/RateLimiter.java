@@ -26,11 +26,13 @@ public class RateLimiter {
         if (ip == null || ip.isBlank()) {
             ip = "unknown";
         }
-        return CryptoUtils.hmacSha256(properties.hmacSecret(), "ip:" + ip);
+        String hmacSecret = properties.hmacSecret();
+        return CryptoUtils.hmacSha256(hmacSecret, "ip:" + ip);
     }
 
     public void check(String bucket, String key, int limit, Duration window) {
-        if (!properties.rateLimit().enabled()) {
+        boolean rateLimitDisabled = !properties.rateLimit().enabled();
+        if (rateLimitDisabled) {
             return;
         }
         if (!tryAcquire(bucket, key, limit, window)) {
@@ -56,7 +58,8 @@ public class RateLimiter {
     }
 
     public int count(String bucket, String key, Duration window) {
-        Deque<Instant> deque = windows.get(bucket + ":" + key);
+        String mapKey = bucket + ":" + key;
+        Deque<Instant> deque = windows.get(mapKey);
         if (deque == null) {
             return 0;
         }

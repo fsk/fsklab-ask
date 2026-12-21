@@ -1,9 +1,12 @@
 package codes.fsk.ask.sharing;
 
+import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics2D;
+import java.awt.Shape;
+import java.awt.geom.Ellipse2D;
 import java.awt.RenderingHints;
 import java.awt.geom.RoundRectangle2D;
 import java.awt.image.BufferedImage;
@@ -31,6 +34,11 @@ public class OgImageRenderer {
     }
 
     public byte[] render(String eyebrow, String title, String handle, String url, List<Line> lines) {
+        return render(eyebrow, title, handle, url, lines, null);
+    }
+
+    public byte[] render(String eyebrow, String title, String handle, String url, List<Line> lines,
+                         BufferedImage avatar) {
         int width = 1200;
         int height = 630;
         BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
@@ -62,7 +70,8 @@ public class OgImageRenderer {
         g.drawString(eyebrow, 210, 95);
 
         int y = 160;
-        if (lines == null || lines.isEmpty()) {
+        boolean noLines = lines == null || lines.isEmpty();
+        if (noLines) {
             g.setColor(ink);
             Font titleFont = serifBold.deriveFont(58f);
             g.setFont(titleFont);
@@ -77,7 +86,8 @@ public class OgImageRenderer {
         } else {
             int shown = 0;
             for (Line line : lines) {
-                if (shown >= 3 || y > 470) {
+                boolean imageFull = shown >= 3 || y > 470;
+                if (imageFull) {
                     break;
                 }
                 boolean owner = !"Anonim".equals(line.author());
@@ -85,14 +95,18 @@ public class OgImageRenderer {
                 List<String> wrapped = wrap(g, line.text(), 900, 2);
                 int boxHeight = 54 + wrapped.size() * 38;
                 int x = owner ? 190 : 72;
-                int boxWidth = width - 72 - x - (owner ? 0 : 118);
-                g.setColor(owner ? new Color(0x1E, 0x1A, 0x17) : card);
+                int trailingSpace = owner ? 0 : 118;
+                int boxWidth = width - 72 - x - trailingSpace;
+                Color bubbleColor = owner ? new Color(0x1E, 0x1A, 0x17) : card;
+                g.setColor(bubbleColor);
                 g.fill(new RoundRectangle2D.Float(x, y, boxWidth, boxHeight, 28, 28));
                 g.setFont(sansBold.deriveFont(19f));
-                g.setColor(owner ? new Color(0xF0, 0xB4, 0xA6) : accent);
+                Color authorColor = owner ? new Color(0xF0, 0xB4, 0xA6) : accent;
+                g.setColor(authorColor);
                 g.drawString(line.author(), x + 28, y + 34);
                 g.setFont(sansRegular.deriveFont(27f));
-                g.setColor(owner ? Color.WHITE : ink);
+                Color textColor = owner ? Color.WHITE : ink;
+                g.setColor(textColor);
                 int ty = y + 72;
                 for (String text : wrapped) {
                     g.drawString(text, x + 28, ty);
@@ -101,6 +115,22 @@ public class OgImageRenderer {
                 y += boxHeight + 16;
                 shown++;
             }
+        }
+
+        if (avatar != null) {
+            int size = 180;
+            int x = width - 72 - size;
+            int avatarY = 150;
+            Shape previousClip = g.getClip();
+            g.setClip(new Ellipse2D.Float(x, avatarY, size, size));
+            int side = Math.min(avatar.getWidth(), avatar.getHeight());
+            int sx = (avatar.getWidth() - side) / 2;
+            int sy = (avatar.getHeight() - side) / 2;
+            g.drawImage(avatar, x, avatarY, x + size, avatarY + size, sx, sy, sx + side, sy + side, null);
+            g.setClip(previousClip);
+            g.setColor(card);
+            g.setStroke(new BasicStroke(6f));
+            g.drawOval(x, avatarY, size, size);
         }
 
         g.setColor(ink);
@@ -131,7 +161,8 @@ public class OgImageRenderer {
         FontMetrics metrics = g.getFontMetrics();
         StringBuilder current = new StringBuilder();
         for (String word : normalized.split(" ")) {
-            String candidate = current.isEmpty() ? word : current + " " + word;
+            boolean firstWord = current.isEmpty();
+            String candidate = firstWord ? word : current + " " + word;
             if (metrics.stringWidth(candidate) <= maxWidth) {
                 current.setLength(0);
                 current.append(candidate);
@@ -154,14 +185,16 @@ public class OgImageRenderer {
                 break;
             }
         }
-        if (!current.isEmpty() && result.size() < maxLines) {
+        boolean appendRemaining = !current.isEmpty() && result.size() < maxLines;
+        if (appendRemaining) {
             result.add(current.toString());
         }
         if (result.size() > maxLines) {
             result = new ArrayList<>(result.subList(0, maxLines));
         }
         boolean truncated = metrics.stringWidth(normalized) > maxWidth * maxLines;
-        if (truncated && !result.isEmpty()) {
+        boolean markTruncation = truncated && !result.isEmpty();
+        if (markTruncation) {
             int last = result.size() - 1;
             String line = result.get(last);
             while (!line.isEmpty() && metrics.stringWidth(line + "…") > maxWidth) {

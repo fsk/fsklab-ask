@@ -6,14 +6,16 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${DB_NAME:-ask}
-      POSTGRES_USER: ${DB_USERNAME:-ask}
+      POSTGRES_USER: ${DB_USERNAME:-ask_user}
       POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD tanımlanmalıdır}
     volumes:
       - ask-postgres:/var/lib/postgresql/data
     networks:
       - internal
+    security_opt:
+      - no-new-privileges:true
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-ask} -d ${DB_NAME:-ask}"]
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -23,7 +25,7 @@ services:
     build:
       context: .
       dockerfile: backend/Dockerfile
-    image: ask-backend:latest
+    image: ask-backend:${APP_IMAGE_TAG:-latest}
     restart: unless-stopped
     depends_on:
       postgres:
@@ -31,7 +33,7 @@ services:
     environment:
       APP_ENV: ${APP_ENV:-production}
       DB_URL: jdbc:postgresql://postgres:5432/${DB_NAME:-ask}
-      DB_USERNAME: ${DB_USERNAME:-ask}
+      DB_USERNAME: ${DB_USERNAME:-ask_user}
       DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD tanımlanmalıdır}
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-https://ask.fsk.codes}
       COOKIE_SECURE: ${COOKIE_SECURE:-true}
@@ -57,13 +59,26 @@ services:
       CAPTCHA_SUSPICIOUS_THRESHOLD: ${CAPTCHA_SUSPICIOUS_THRESHOLD:-8}
       TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
       TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
+      STORAGE_TYPE: ${STORAGE_TYPE:-r2}
+      R2_BUCKET_NAME: ${R2_BUCKET_NAME:-}
+      R2_ACCOUNT_ID: ${R2_ACCOUNT_ID:-}
+      R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:-}
+      R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:-}
+      R2_ENDPOINT: ${R2_ENDPOINT:-}
+      UPLOAD_DIR: /app/uploads
+      MAIL_ENABLED: ${MAIL_ENABLED:-false}
+      BREVO_API_KEY: ${BREVO_API_KEY:-}
+      MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-noreply@fsk.codes}
+      MAIL_FROM_NAME: ${MAIL_FROM_NAME:-ask}
     volumes:
       - ask-uploads:/app/uploads
     networks:
       - internal
       - web
+    security_opt:
+      - no-new-privileges:true
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/actuator/health/readiness"]
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/actuator/health | grep -q '\"status\":\"UP\"'"]
       interval: 15s
       timeout: 5s
       retries: 5
@@ -76,13 +91,15 @@ services:
       backend:
         condition: service_healthy
     ports:
-      - "${APP_BIND_ADDRESS:-127.0.0.1}:${APP_PORT:-8095}:80"
+      - "${APP_BIND_ADDRESS:-127.0.0.1}:${APP_PORT:-18081}:80"
     volumes:
       - ./infrastructure/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
     networks:
       - web
+    security_opt:
+      - no-new-privileges:true
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/api/config >/dev/null || exit 1"]
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/actuator/health | grep -q '\"status\":\"UP\"' && wget -qO- http://127.0.0.1/api/config >/dev/null"]
       interval: 15s
       timeout: 5s
       retries: 5

@@ -142,19 +142,24 @@ export function ShareDialog({
     }
   }, [open, type, format, theme, messages, target.username, target.displayName, target.profileUrl, target.invitationText])
 
-  const publicUrl = conversation && type !== 'PROFILE_INVITATION' && conversation.status === 'PUBLISHED'
+  const publishedConversationShare = Boolean(conversation)
+    && type !== 'PROFILE_INVITATION'
+    && conversation?.status === 'PUBLISHED'
+  const publicUrl = publishedConversationShare && conversation
     ? conversation.publicUrl
     : target.profileUrl
 
-  const shareText = conversation && type !== 'PROFILE_INVITATION'
+  const conversationShare = Boolean(conversation) && type !== 'PROFILE_INVITATION'
+  const shareText = conversationShare
     ? `${target.displayName} profilindeki anonim konuşmaya göz at: ${publicUrl}`
     : `${target.displayName} profiline anonim mesaj gönder: ${target.profileUrl}`
+  const sharedConversationId = publishedConversationShare && conversation ? conversation.id : null
 
   function record(channel: string) {
     api
       .post('/api/analytics/shares', {
         username: target.username,
-        conversationId: conversation && type !== 'PROFILE_INVITATION' && conversation.status === 'PUBLISHED' ? conversation.id : null,
+        conversationId: sharedConversationId,
         shareType: type,
         format,
         theme,
@@ -192,7 +197,7 @@ export function ShareDialog({
       return
     }
     try {
-      await navigator.share({ files, title: 'Ask', text: shareText })
+      await navigator.share({ files, title: 'ask', text: shareText })
       record('WEB_SHARE')
     } catch (error) {
       if (error instanceof DOMException && error.name === 'AbortError') return
@@ -215,6 +220,11 @@ export function ShareDialog({
   const fileSharingSupported = blobs.length > 0 && canShareFiles(filesForCheck)
   const formatInfo = FORMATS.find((item) => item.value === format)!
   const instagramLike = format === 'INSTAGRAM_STORY' || format === 'INSTAGRAM_POST' || format === 'THREADS' || format === 'WHATSAPP_STATUS'
+  const noSelectedMessages = type === 'SELECTED_MESSAGES' && messages.length === 0
+  const shareDisabled = rendering || blobs.length === 0 || noSelectedMessages
+  const downloadDisabled = rendering || blobs.length === 0
+  const shareTextWithoutUrl = shareText.replace(publicUrl, '').trim()
+  const xShareUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(shareTextWithoutUrl)}&url=${encodeURIComponent(publicUrl)}`
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -358,10 +368,10 @@ export function ShareDialog({
         </div>
 
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          <Button variant="brand" onClick={shareFiles} disabled={rendering || blobs.length === 0 || (type === 'SELECTED_MESSAGES' && messages.length === 0)}>
+          <Button variant="brand" onClick={shareFiles} disabled={shareDisabled}>
             <Share2 /> {fileSharingSupported ? 'Paylaş' : 'Paylaş / indir'}
           </Button>
-          <Button variant="outline" onClick={() => download()} disabled={rendering || blobs.length === 0}>
+          <Button variant="outline" onClick={() => download()} disabled={downloadDisabled}>
             <Download /> PNG indir
           </Button>
           <Button variant="outline" onClick={() => copy(publicUrl, 'COPY_LINK', 'Bağlantı kopyalandı.')}>
@@ -372,7 +382,7 @@ export function ShareDialog({
           </Button>
           <Button variant="outline" asChild onClick={() => record('X_INTENT')}>
             <a
-              href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(shareText.replace(publicUrl, '').trim())}&url=${encodeURIComponent(publicUrl)}`}
+              href={xShareUrl}
               target="_blank"
               rel="noopener noreferrer"
             >

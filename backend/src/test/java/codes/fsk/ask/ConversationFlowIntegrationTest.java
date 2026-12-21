@@ -1,5 +1,7 @@
 package codes.fsk.ask;
 
+import java.sql.Timestamp;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -165,7 +167,7 @@ class ConversationFlowIntegrationTest extends PostgresIntegrationTest {
         JsonNode before = client().json(client().getRequest("/api/public/conversations/" + id));
         assertThat(before.get("messages")).hasSize(2);
 
-        MvcResult approve = owner.postRequest("/api/owner/messages/" + messageId + "/approve", Map.of());
+        MvcResult approve = owner.postRequest("/api/owner/messages/" + messageId + "/approve", Map.of("expectedModerationRevision", 0));
         assertThat(approve.getResponse().getStatus()).isEqualTo(200);
 
         JsonNode after = client().json(client().getRequest("/api/public/conversations/" + id));
@@ -310,7 +312,7 @@ class ConversationFlowIntegrationTest extends PostgresIntegrationTest {
 
         Cookie cookie = anonymous.cookie("ask_anon");
         jdbc.update("update anonymous_sessions set expires_at = ? where token_hash = ?",
-                java.sql.Timestamp.from(Instant.now().minusSeconds(60)), CryptoUtils.sha256(cookie.getValue()));
+                Timestamp.from(Instant.now().minusSeconds(60)), CryptoUtils.sha256(cookie.getValue()));
 
         JsonNode expiredInbox = anonymous.json(anonymous.getRequest("/api/anonymous/conversations"));
         assertThat(expiredInbox.get("items")).isEmpty();
@@ -348,7 +350,7 @@ class ConversationFlowIntegrationTest extends PostgresIntegrationTest {
 
     @Test
     void requestsWithoutCsrfTokenAreRejected() throws Exception {
-        MvcResult result = mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+        MvcResult result = mvc.perform(MockMvcRequestBuilders
                         .post("/api/public/profiles/herhangi/conversations")
                         .contentType("application/json")
                         .content("{\"content\":\"x\",\"acknowledgedPublic\":true}"))

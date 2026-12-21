@@ -43,11 +43,12 @@ interface RequestOptions {
   body?: unknown
   formData?: FormData
   signal?: AbortSignal
+  headers?: Record<string, string>
 }
 
 async function request<T>(path: string, options: RequestOptions = {}, retried = false): Promise<T> {
   const method = options.method ?? 'GET'
-  const headers: Record<string, string> = { Accept: 'application/json' }
+  const headers: Record<string, string> = { Accept: 'application/json', ...(options.headers ?? {}) }
   let body: BodyInit | undefined
 
   if (options.formData) {
@@ -96,7 +97,8 @@ async function request<T>(path: string, options: RequestOptions = {}, retried = 
 
 export const api = {
   get: <T>(path: string, signal?: AbortSignal) => request<T>(path, { signal }),
-  post: <T>(path: string, body?: unknown) => request<T>(path, { method: 'POST', body: body ?? {} }),
+  post: <T>(path: string, body?: unknown, headers?: Record<string, string>) =>
+    request<T>(path, { method: 'POST', body: body ?? {}, headers }),
   put: <T>(path: string, body?: unknown) => request<T>(path, { method: 'PUT', body }),
   delete: <T>(path: string, body?: unknown) => request<T>(path, { method: 'DELETE', body }),
   upload: <T>(path: string, formData: FormData) => request<T>(path, { method: 'POST', formData }),

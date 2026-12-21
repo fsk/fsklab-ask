@@ -12,10 +12,14 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  CI: "true"
+
 jobs:
   test:
     name: Test
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
 
@@ -27,7 +31,9 @@ jobs:
 
       - name: Backend tests
         working-directory: backend
-        run: mvn -B -q test
+        env:
+          STORAGE_TYPE: filesystem
+        run: mvn -B --no-transfer-progress test
 
       - uses: actions/setup-node@v4
         with:
@@ -38,161 +44,332 @@ jobs:
       - name: Frontend tests and build
         working-directory: frontend
         run: |
-          npm ci
+          npm ci --no-audit --no-fund
           npm test
           npm run build
+
+      - name: Validate deployment scripts
+        run: |
+          for script in infrastructure/deploy/*.sh; do
+            bash -n "$script"
+          done
 
   deploy:
     name: Deploy to server
     needs: test
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     if: github.ref == 'refs/heads/master'
     environment:
       name: production
-      url: ${{ vars.PUBLIC_BASE_URL || 'https://ask.fsk.codes' }}
+      url: https://ask.fsk.codes
     env:
       SERVER_HOST: ${{ vars.SERVER_HOST }}
       SERVER_USER: ${{ vars.SERVER_USER }}
-      SERVER_PORT: ${{ vars.SERVER_PORT || '22' }}
-      DEPLOY_PATH: ${{ vars.DEPLOY_PATH || '/opt/fsklab-ask' }}
+      SERVER_PORT: ${{ vars.SERVER_PORT }}
+      DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
+      SSH_KNOWN_HOSTS: ${{ vars.SSH_KNOWN_HOSTS }}
       SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
       DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
       APP_HMAC_SECRET: ${{ secrets.APP_HMAC_SECRET }}
       TURNSTILE_SECRET_KEY: ${{ secrets.TURNSTILE_SECRET_KEY }}
       APP_ENV: production
-      PUBLIC_BASE_URL: ${{ vars.PUBLIC_BASE_URL || 'https://ask.fsk.codes' }}
-      APP_BIND_ADDRESS: ${{ vars.APP_BIND_ADDRESS || '127.0.0.1' }}
-      APP_PORT: ${{ vars.APP_PORT || '8095' }}
+      PUBLIC_BASE_URL: ${{ vars.PUBLIC_BASE_URL }}
+      APP_BIND_ADDRESS: ${{ vars.APP_BIND_ADDRESS }}
+      APP_PORT: ${{ vars.APP_PORT }}
       COOKIE_SECURE: "true"
-      DB_NAME: ${{ vars.DB_NAME || 'ask' }}
-      DB_USERNAME: ${{ vars.DB_USERNAME || 'ask' }}
+      DB_NAME: ${{ vars.DB_NAME }}
+      DB_USERNAME: ${{ vars.DB_USERNAME }}
       ADMIN_EMAILS: ${{ vars.ADMIN_EMAILS }}
       DEV_LOGIN_ENABLED: "false"
-      CAPTCHA_ENABLED: ${{ vars.CAPTCHA_ENABLED || 'false' }}
+      CAPTCHA_ENABLED: ${{ vars.CAPTCHA_ENABLED }}
       TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
+      STORAGE_TYPE: ${{ vars.STORAGE_TYPE }}
+      R2_BUCKET_NAME: ${{ vars.R2_BUCKET_NAME }}
+      R2_ACCOUNT_ID: ${{ vars.R2_ACCOUNT_ID }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      BREVO_API_KEY: ${{ secrets.BREVO_API_KEY }}
+      MAIL_ENABLED: ${{ vars.MAIL_ENABLED }}
+      MAIL_FROM_ADDRESS: ${{ vars.MAIL_FROM_ADDRESS }}
+      MAIL_FROM_NAME: ${{ vars.MAIL_FROM_NAME }}
+      RELEASE_SHA: ${{ github.sha }}
+      RELEASE_ID: ${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@v4
 
       - name: Validate deployment configuration
         run: |
+          set -euo pipefail
           missing=0
-          for name in SERVER_HOST SERVER_USER SSH_PRIVATE_KEY DB_PASSWORD APP_HMAC_SECRET; do
-            if [ -z "${!name}" ]; then
-              echo "::error::$name is missing. Add it under Settings > Secrets and variables > Actions."
+
+          require() {
+            if [ -z "${!1:-}" ]; then
+              echo "::error::$1 is missing. Add it under Settings > Secrets and variables > Actions."
               missing=1
             fi
+          }
+
+          for name in SERVER_HOST SERVER_USER SERVER_PORT DEPLOY_PATH SSH_KNOWN_HOSTS \
+            PUBLIC_BASE_URL APP_BIND_ADDRESS APP_PORT DB_NAME DB_USERNAME CAPTCHA_ENABLED \
+            SSH_PRIVATE_KEY DB_PASSWORD APP_HMAC_SECRET \
+            STORAGE_TYPE R2_BUCKET_NAME R2_ACCOUNT_ID R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY; do
+            require "$name"
           done
+
+          if [ "$missing" -ne 0 ]; then
+            exit 1
+          fi
+
+          if ! [[ "$SERVER_HOST" =~ ^[A-Za-z0-9.-]+$ ]]; then
+            echo "::error::SERVER_HOST contains unsupported characters."
+            missing=1
+          fi
+          if [ "$SERVER_USER" != "deploy" ]; then
+            echo "::error::SERVER_USER must be deploy."
+            missing=1
+          fi
+          if ! [[ "$SERVER_PORT" =~ ^[0-9]{1,5}$ ]] || [ "$SERVER_PORT" -lt 1 ] || [ "$SERVER_PORT" -gt 65535 ]; then
+            echo "::error::SERVER_PORT must be a number between 1 and 65535."
+            missing=1
+          elif [ "$SERVER_PORT" != "22" ]; then
+            echo "::error::SERVER_PORT must be 22 for this production server."
+            missing=1
+          fi
+          if [ "$DEPLOY_PATH" != "/opt/fsklab/ask" ]; then
+            echo "::error::DEPLOY_PATH must be /opt/fsklab/ask."
+            missing=1
+          fi
+          if [ "$PUBLIC_BASE_URL" != "https://ask.fsk.codes" ]; then
+            echo "::error::PUBLIC_BASE_URL must be https://ask.fsk.codes."
+            missing=1
+          fi
+          if [ "$APP_BIND_ADDRESS" != "127.0.0.1" ]; then
+            echo "::error::APP_BIND_ADDRESS must be 127.0.0.1."
+            missing=1
+          fi
+          if [ "$APP_PORT" != "18081" ]; then
+            echo "::error::APP_PORT must be 18081."
+            missing=1
+          fi
+          if ! [[ "$DB_NAME" =~ ^[A-Za-z_][A-Za-z0-9_]{0,62}$ ]]; then
+            echo "::error::DB_NAME must contain only letters, digits and underscores."
+            missing=1
+          fi
+          if ! [[ "$DB_USERNAME" =~ ^[A-Za-z_][A-Za-z0-9_]{0,62}$ ]]; then
+            echo "::error::DB_USERNAME must contain only letters, digits and underscores."
+            missing=1
+          fi
+          if [ "$DB_NAME" != "ask" ]; then
+            echo "::error::DB_NAME must be ask."
+            missing=1
+          fi
+          if [ "$DB_USERNAME" != "ask_user" ]; then
+            echo "::error::DB_USERNAME must be ask_user."
+            missing=1
+          fi
+
           if [ "${#APP_HMAC_SECRET}" -lt 32 ]; then
             echo "::error::APP_HMAC_SECRET must be at least 32 characters."
             missing=1
           fi
-          case "$DEPLOY_PATH" in
-            /opt/*) ;;
-            *) echo "::error::DEPLOY_PATH must be inside /opt."; missing=1 ;;
+          case "$APP_HMAC_SECRET" in
+            *local-development*)
+              echo "::error::APP_HMAC_SECRET must not use the local development value."
+              missing=1
+              ;;
           esac
+          if [ "${#DB_PASSWORD}" -lt 16 ]; then
+            echo "::error::DB_PASSWORD must be at least 16 characters."
+            missing=1
+          fi
+
+          if [ "$STORAGE_TYPE" != "r2" ]; then
+            echo "::error::STORAGE_TYPE must be r2 in production."
+            missing=1
+          fi
+          if [ "$R2_BUCKET_NAME" != "ask-fsklab" ]; then
+            echo "::error::R2_BUCKET_NAME must be ask-fsklab."
+            missing=1
+          fi
+          if ! [[ "$R2_ACCOUNT_ID" =~ ^[A-Za-z0-9]+$ ]]; then
+            echo "::error::R2_ACCOUNT_ID contains unsupported characters."
+            missing=1
+          fi
+
+          case "${MAIL_ENABLED:-}" in
+            true)
+              for name in BREVO_API_KEY MAIL_FROM_ADDRESS MAIL_FROM_NAME; do
+                require "$name"
+              done
+              if [ "${MAIL_FROM_ADDRESS:-}" != "noreply@fsk.codes" ]; then
+                echo "::error::MAIL_FROM_ADDRESS must be noreply@fsk.codes."
+                missing=1
+              fi
+              if [ "${MAIL_FROM_NAME:-}" != "ask" ]; then
+                echo "::error::MAIL_FROM_NAME must be ask."
+                missing=1
+              fi
+              ;;
+            false)
+              echo "::error::MAIL_ENABLED must be true in production."
+              missing=1
+              ;;
+            *)
+              echo "::error::MAIL_ENABLED must be true or false."
+              missing=1
+              ;;
+          esac
+
+          for name in DB_PASSWORD APP_HMAC_SECRET ADMIN_EMAILS TURNSTILE_SITE_KEY TURNSTILE_SECRET_KEY \
+            R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY BREVO_API_KEY MAIL_FROM_ADDRESS MAIL_FROM_NAME; do
+            value="${!name:-}"
+            if [[ "$value" == *$'\n'* || "$value" == *$'\r'* ]]; then
+              echo "::error::$name must not contain line breaks."
+              missing=1
+            fi
+          done
+
+          case "$CAPTCHA_ENABLED" in
+            true)
+              if [ -z "${TURNSTILE_SITE_KEY:-}" ] || [ -z "${TURNSTILE_SECRET_KEY:-}" ]; then
+                echo "::error::CAPTCHA_ENABLED=true requires TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY."
+                missing=1
+              fi
+              ;;
+            false) ;;
+            *)
+              echo "::error::CAPTCHA_ENABLED must be true or false."
+              missing=1
+              ;;
+          esac
+
+          if ! [[ "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Unexpected commit SHA."
+            missing=1
+          fi
+
           exit "$missing"
 
       - name: Configure SSH
         run: |
+          set -euo pipefail
+          umask 077
           mkdir -p ~/.ssh
           chmod 700 ~/.ssh
           printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
-          ssh-keyscan -p "$SERVER_PORT" "$SERVER_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+
+          lookup="$SERVER_HOST"
+          if [ "$SERVER_PORT" != "22" ]; then
+            lookup="[$SERVER_HOST]:$SERVER_PORT"
+          fi
+          if ! ssh-keygen -F "$lookup" -f ~/.ssh/known_hosts >/dev/null; then
+            echo "::error::SSH_KNOWN_HOSTS does not contain a host key for $lookup."
+            exit 1
+          fi
+          if ! ssh-keygen -y -f ~/.ssh/deploy_key >/dev/null 2>&1; then
+            echo "::error::SSH_PRIVATE_KEY is not a valid private key."
+            exit 1
+          fi
+
+          cat > ~/.ssh/config <<EOF
+          Host ask-production
+            HostName ${SERVER_HOST}
+            User ${SERVER_USER}
+            Port ${SERVER_PORT}
+            IdentityFile ~/.ssh/deploy_key
+            IdentitiesOnly yes
+            UserKnownHostsFile ~/.ssh/known_hosts
+            StrictHostKeyChecking yes
+            BatchMode yes
+            ConnectTimeout 15
+          EOF
+          chmod 600 ~/.ssh/config
 
       - name: Package source
         run: |
-          tar -czf /tmp/fsklab-ask.tar.gz \
-            --exclude='./.git' \
-            --exclude='./node_modules' \
-            --exclude='*/node_modules' \
-            --exclude='*/dist' \
-            --exclude='*/target' \
-            --exclude='./data' \
-            --exclude='./.env' \
-            .
+          set -euo pipefail
+          git archive --format=tar.gz --output=/tmp/fsklab-ask.tar.gz "$RELEASE_SHA"
           test -s /tmp/fsklab-ask.tar.gz
+          if tar -tzf /tmp/fsklab-ask.tar.gz | grep -E '(^|/)(\.env|\.env\.[^/]*)$' | grep -Ev '(^|/)\.env\.example$'; then
+            echo "::error::Source archive contains an environment file."
+            exit 1
+          fi
+          for required in docker-compose.yml backend/Dockerfile infrastructure/nginx/nginx.conf infrastructure/deploy/deploy.sh; do
+            tar -tzf /tmp/fsklab-ask.tar.gz | grep -qx "$required" || {
+              echo "::error::Source archive is missing $required."
+              exit 1
+            }
+          done
 
       - name: Upload source and environment
         run: |
-          ssh_cmd=(ssh -i ~/.ssh/deploy_key -p "$SERVER_PORT" -o BatchMode=yes "$SERVER_USER@$SERVER_HOST")
-          "${ssh_cmd[@]}" "mkdir -p '$DEPLOY_PATH'"
+          set -euo pipefail
+          umask 077
+          incoming="${DEPLOY_PATH}/incoming/${RELEASE_ID}"
 
-          scp -i ~/.ssh/deploy_key -P "$SERVER_PORT" -o BatchMode=yes \
-            /tmp/fsklab-ask.tar.gz "$SERVER_USER@$SERVER_HOST:$DEPLOY_PATH/fsklab-ask.tar.gz"
+          ssh ask-production "umask 077; mkdir -p '${incoming}'"
+
+          scp /tmp/fsklab-ask.tar.gz "ask-production:${incoming}/source.tar.gz"
 
           env_file="$(mktemp)"
           chmod 600 "$env_file"
-          for name in \
-            APP_ENV PUBLIC_BASE_URL APP_BIND_ADDRESS APP_PORT COOKIE_SECURE \
-            APP_HMAC_SECRET DB_NAME DB_USERNAME DB_PASSWORD ADMIN_EMAILS DEV_LOGIN_ENABLED \
-            CAPTCHA_ENABLED TURNSTILE_SITE_KEY TURNSTILE_SECRET_KEY
-          do
-            printf '%s=%s\n' "$name" "${!name:-}" >> "$env_file"
-          done
-          scp -i ~/.ssh/deploy_key -P "$SERVER_PORT" -o BatchMode=yes \
-            "$env_file" "$SERVER_USER@$SERVER_HOST:$DEPLOY_PATH/.env.incoming"
+          trap 'rm -f "$env_file"' EXIT
+
+          python3 - "$env_file" <<'PY'
+          import os
+          import sys
+
+          names = [
+              "APP_ENV", "PUBLIC_BASE_URL", "APP_BIND_ADDRESS", "APP_PORT", "COOKIE_SECURE",
+              "APP_HMAC_SECRET", "DB_NAME", "DB_USERNAME", "DB_PASSWORD", "ADMIN_EMAILS",
+              "DEV_LOGIN_ENABLED", "CAPTCHA_ENABLED", "TURNSTILE_SITE_KEY", "TURNSTILE_SECRET_KEY",
+              "STORAGE_TYPE", "R2_BUCKET_NAME", "R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY",
+              "BREVO_API_KEY", "MAIL_ENABLED", "MAIL_FROM_ADDRESS", "MAIL_FROM_NAME",
+          ]
+
+          def quote(value: str) -> str:
+              if "\n" in value or "\r" in value:
+                  raise SystemExit("Environment values must not contain line breaks.")
+              escaped = value.replace("\\", "\\\\").replace('"', '\\"').replace("$", "\\$")
+              return '"' + escaped + '"'
+
+          with open(sys.argv[1], "w", encoding="utf-8") as handle:
+              for name in names:
+                  handle.write(f"{name}={quote(os.environ.get(name, ''))}\n")
+          PY
+
+          scp "$env_file" "ask-production:${incoming}/.env.incoming"
+          ssh ask-production "chmod 600 '${incoming}/.env.incoming' '${incoming}/source.tar.gz'"
           rm -f "$env_file"
 
       - name: Build and start on server
         run: |
-          ssh -i ~/.ssh/deploy_key -p "$SERVER_PORT" -o BatchMode=yes "$SERVER_USER@$SERVER_HOST" \
-            "DEPLOY_PATH='$DEPLOY_PATH' bash -s" <<'EOF'
           set -euo pipefail
-          cd "$DEPLOY_PATH"
+          incoming="${DEPLOY_PATH}/incoming/${RELEASE_ID}"
+          remote_release="${DEPLOY_PATH}/incoming/${RELEASE_ID}/source"
 
-          test -s fsklab-ask.tar.gz
-          tar -tzf fsklab-ask.tar.gz >/dev/null
-
-          # Keep the previous environment file until the new one is ready.
-          if [ -f .env ] && [ -f .env.incoming ]; then
-            previous_db_password="$(sed -n 's/^DB_PASSWORD=//p' .env | head -n 1)"
-            incoming_db_password="$(sed -n 's/^DB_PASSWORD=//p' .env.incoming | head -n 1)"
-            if [ -n "$previous_db_password" ] && [ "$previous_db_password" != "$incoming_db_password" ] \
-              && docker volume inspect ask_ask-postgres >/dev/null 2>&1; then
-              echo "DB_PASSWORD differs from the password used by the existing database volume. Keeping the existing password."
-              sed -i "s|^DB_PASSWORD=.*|DB_PASSWORD=${previous_db_password}|" .env.incoming
-            fi
+          # Extract only the deployment scripts first so the deployment runs from the uploaded release.
+          ssh ask-production "set -euo pipefail
+          umask 077
+          if tar -tzf '${incoming}/source.tar.gz' | grep -Eq '(^/|(^|/)\\.\\.(/|\$))'; then
+            echo 'Sürüm arşivi güvenli olmayan yol içeriyor.' >&2
+            exit 1
           fi
+          mkdir -p '${remote_release}'
+          tar -xzf '${incoming}/source.tar.gz' -C '${remote_release}' infrastructure/deploy"
 
-          release="$DEPLOY_PATH/.release"
-          rm -rf "$release"
-          mkdir -p "$release"
-          tar -xzf fsklab-ask.tar.gz -C "$release"
-          test -f "$release/docker-compose.yml"
-          test -f "$release/backend/Dockerfile"
+          ssh ask-production \
+            "DEPLOY_PATH='${DEPLOY_PATH}' RELEASE_ID='${RELEASE_ID}' RELEASE_SHA='${RELEASE_SHA}' INCOMING_DIR='${incoming}' bash '${remote_release}/infrastructure/deploy/deploy.sh'"
 
-          rm -rf backend frontend infrastructure .github
-          cp -a "$release"/. .
-          rm -rf "$release" fsklab-ask.tar.gz
-
-          mv -f .env.incoming .env
-          chmod 600 .env
-
-          docker compose -p ask --env-file .env -f docker-compose.yml build
-          docker compose -p ask --env-file .env -f docker-compose.yml up -d --remove-orphans
-          docker compose -p ask --env-file .env -f docker-compose.yml restart nginx
-
-          port="$(sed -n 's/^APP_PORT=//p' .env | head -n 1)"
-          port="${port:-8095}"
-          bind="$(sed -n 's/^APP_BIND_ADDRESS=//p' .env | head -n 1)"
-          bind="${bind:-127.0.0.1}"
-
-          for attempt in $(seq 1 30); do
-            if curl -fsS "http://${bind}:${port}/actuator/health" >/dev/null; then
-              echo "Health check passed on ${bind}:${port}."
-              docker compose -p ask --env-file .env -f docker-compose.yml ps
-              exit 0
-            fi
-            sleep 5
-          done
-
-          echo "Health check failed."
-          docker compose -p ask --env-file .env -f docker-compose.yml ps
-          docker compose -p ask --env-file .env -f docker-compose.yml logs --tail=80 backend nginx
-          exit 1
-          EOF
-
-      - name: Remove SSH key
+      - name: Remove temporary credentials and files
         if: always()
-        run: rm -f ~/.ssh/deploy_key
+        run: |
+          if [ -f ~/.ssh/deploy_key ] && [ -f ~/.ssh/config ] && [[ "${RELEASE_ID:-}" =~ ^[0-9a-f]{40}-[0-9]+-[0-9]+$ ]] && [ "${DEPLOY_PATH:-}" = "/opt/fsklab/ask" ]; then
+            ssh ask-production "rm -rf '${DEPLOY_PATH}/incoming/${RELEASE_ID}'" >/dev/null 2>&1 || true
+          fi
+          rm -f ~/.ssh/deploy_key ~/.ssh/known_hosts ~/.ssh/config /tmp/fsklab-ask.tar.gz
+          rm -f "${RUNNER_TEMP:-/tmp}"/ask-env.* || true

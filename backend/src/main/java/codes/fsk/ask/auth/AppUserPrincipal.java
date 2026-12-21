@@ -14,13 +14,20 @@ import lombok.Getter;
 @AllArgsConstructor
 public class AppUserPrincipal implements Serializable {
 
+    private static final long serialVersionUID = -3138084031992857599L;
+
     private final UUID userId;
+    private final int sessionVersion;
     private final boolean admin;
     @Getter(AccessLevel.NONE)
     private final String name;
 
     public static AppUserPrincipal of(UUID userId, boolean admin, String name) {
-        return new AppUserPrincipal(userId, admin, name);
+        return new AppUserPrincipal(userId, 0, admin, name);
+    }
+
+    public static AppUserPrincipal of(UUID userId, boolean admin, String name, int sessionVersion) {
+        return new AppUserPrincipal(userId, sessionVersion, admin, name);
     }
 
     public Collection<? extends GrantedAuthority> getAuthorities() {

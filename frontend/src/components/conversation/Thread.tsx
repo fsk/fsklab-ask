@@ -20,6 +20,7 @@ export function MessageBubble({
   actions?: React.ReactNode
 }) {
   const owner = message.senderType === 'OWNER'
+  const showModerationStatus = message.moderationStatus !== 'APPROVED' || message.flagged
   return (
     <motion.div
       initial={{ opacity: 0, y: 6 }}
@@ -54,10 +55,10 @@ export function MessageBubble({
         >
           {message.content}
         </div>
-        {(message.moderationStatus !== 'APPROVED' || message.flagged) && (
+        {showModerationStatus && (
           <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
             {message.moderationStatus === 'PENDING' && (
-              <Badge tone="warning"><Clock className="size-3" /> Onay bekliyor</Badge>
+              <Badge tone="warning"><Clock className="size-3" /> Mesaj onay bekliyor</Badge>
             )}
             {message.moderationStatus === 'REJECTED' && <Badge tone="danger">Reddedildi</Badge>}
             {message.flagged && (
@@ -133,7 +134,7 @@ export function ConversationMeta({ conversation, linkToProfile = false }: { conv
         <Badge><Pin className="size-3" /> Sabitlendi</Badge>
       )}
       {conversation.closed && <Badge>Sonlandırıldı</Badge>}
-      {conversation.status === 'PENDING' && conversation.viewer.role !== 'VISITOR' && <Badge tone="warning">Onay bekliyor</Badge>}
+      {conversation.status === 'PENDING' && conversation.viewer.role !== 'VISITOR' && <Badge tone="warning">Konuşma onay bekliyor</Badge>}
       {conversation.status === 'HIDDEN' && <Badge tone="danger">Gizli</Badge>}
       {conversation.pendingMessageCount > 0 && conversation.viewer.canManage && conversation.status !== 'PENDING' && (
         <Badge tone="warning">{conversation.pendingMessageCount} yanıt onay bekliyor</Badge>

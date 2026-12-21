@@ -18,8 +18,8 @@ spring:
     locations: classpath:db/migration
   servlet:
     multipart:
-      max-file-size: 2MB
-      max-request-size: 3MB
+      max-file-size: 5MB
+      max-request-size: 6MB
   session:
     timeout: 30d
     cookie:
@@ -66,6 +66,29 @@ app:
   environment: ${APP_ENV:development}
   frontend-dir: ${FRONTEND_DIR:}
   upload-dir: ${UPLOAD_DIR:./data/uploads}
+  storage:
+    type: ${STORAGE_TYPE:filesystem}
+    bucket: ${R2_BUCKET_NAME:}
+    account-id: ${R2_ACCOUNT_ID:}
+    access-key-id: ${R2_ACCESS_KEY_ID:}
+    secret-access-key: ${R2_SECRET_ACCESS_KEY:}
+    endpoint: ${R2_ENDPOINT:}
+    region: ${R2_REGION:auto}
+  mail:
+    enabled: ${MAIL_ENABLED:false}
+    api-key: ${BREVO_API_KEY:}
+    api-url: ${BREVO_API_URL:https://api.brevo.com/v3/smtp/email}
+    from-address: ${MAIL_FROM_ADDRESS:noreply@fsk.codes}
+    from-name: ${MAIL_FROM_NAME:ask}
+    connect-timeout: ${MAIL_CONNECT_TIMEOUT:5s}
+    read-timeout: ${MAIL_READ_TIMEOUT:10s}
+    daily-limit: ${MAIL_DAILY_LIMIT:290}
+    password-reset-reserve: ${MAIL_PASSWORD_RESET_RESERVE:30}
+    email-cooldown-seconds: ${MAIL_EMAIL_COOLDOWN_SECONDS:60}
+    emails-per-address-per-hour: ${MAIL_EMAILS_PER_ADDRESS_PER_HOUR:3}
+    requests-per-ip: ${MAIL_REQUESTS_PER_IP:10}
+    ip-window-minutes: ${MAIL_IP_WINDOW_MINUTES:15}
+    worker-enabled: ${MAIL_WORKER_ENABLED:true}
   cookie-secure: ${COOKIE_SECURE:false}
   hmac-secret: ${APP_HMAC_SECRET:local-development-hmac-secret-change-me}
   admin-emails: ${ADMIN_EMAILS:}

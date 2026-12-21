@@ -2,6 +2,7 @@ export type VisibilityMode = 'AUTOMATIC_PUBLICATION' | 'MANUAL_APPROVAL' | 'ANSW
 
 export interface AppConfig {
   devLoginEnabled: boolean
+  localMailCaptureEnabled?: boolean
   captcha: {
     enabled: boolean
     provider: string
@@ -61,6 +62,7 @@ export interface MessageView {
   createdAt: string
   moderationStatus: 'PENDING' | 'APPROVED' | 'REJECTED'
   flagged: boolean
+  moderationRevision?: number | null
 }
 
 export interface ConversationView {

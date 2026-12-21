@@ -30,15 +30,17 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(ApiException.class)
     public ResponseEntity<ErrorResponse> handleApi(ApiException ex) {
-        return ResponseEntity.status(ex.getStatus())
-                .body(new ErrorResponse(ex.getCode(), ex.getMessage(), ex.getFields()));
+        ErrorResponse response = new ErrorResponse(ex.getCode(), ex.getMessage(), ex.getFields());
+        return ResponseEntity.status(ex.getStatus()).body(response);
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ErrorResponse> handleValidation(MethodArgumentNotValidException ex) {
         Map<String, String> fields = new LinkedHashMap<>();
         for (FieldError error : ex.getBindingResult().getFieldErrors()) {
-            fields.putIfAbsent(error.getField(), error.getDefaultMessage() == null ? "Geçersiz değer" : error.getDefaultMessage());
+            boolean messageMissing = error.getDefaultMessage() == null;
+            String message = messageMissing ? "Geçersiz değer" : error.getDefaultMessage();
+            fields.putIfAbsent(error.getField(), message);
         }
         return ResponseEntity.badRequest()
                 .body(new ErrorResponse("VALIDATION_ERROR", "Lütfen işaretlenen alanları kontrol et.", fields));
@@ -90,7 +92,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ResponseEntity<ErrorResponse> handleUpload(MaxUploadSizeExceededException ex) {
         return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE)
-                .body(new ErrorResponse("FILE_TOO_LARGE", "Dosya en fazla 2 MB olabilir.", Map.of()));
+                .body(new ErrorResponse("FILE_TOO_LARGE", "Dosya en fazla 5 MB olabilir.", Map.of()));
     }
 
     @ExceptionHandler(Exception.class)

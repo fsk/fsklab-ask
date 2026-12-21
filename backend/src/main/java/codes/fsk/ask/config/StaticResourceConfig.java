@@ -1,6 +1,5 @@
 package codes.fsk.ask.config;
 
-import codes.fsk.ask.profile.AvatarStorageService;
 import java.nio.file.Path;
 import java.util.concurrent.TimeUnit;
 import org.springframework.context.annotation.Configuration;
@@ -14,16 +13,11 @@ import lombok.RequiredArgsConstructor;
 public class StaticResourceConfig implements WebMvcConfigurer {
 
     private final AppProperties properties;
-    private final AvatarStorageService avatars;
-
     @Override
     public void addResourceHandlers(ResourceHandlerRegistry registry) {
-        registry.addResourceHandler("/uploads/avatars/**")
-                .addResourceLocations(avatars.directory().toUri().toString())
-                .setCacheControl(CacheControl.maxAge(7, TimeUnit.DAYS).cachePublic());
-
         String dir = properties.frontendDir();
-        if (dir != null && !dir.isBlank()) {
+        boolean directoryConfigured = dir != null && !dir.isBlank();
+        if (directoryConfigured) {
             String location = Path.of(dir).toAbsolutePath().normalize().toUri().toString();
             if (!location.endsWith("/")) {
                 location += "/";

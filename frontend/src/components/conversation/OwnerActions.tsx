@@ -4,7 +4,7 @@ import {
   Ban, Check, Eye, EyeOff, Flag, MoreHorizontal, Pin, PinOff, Share2, Square, Trash2, Undo2,
 } from 'lucide-react'
 import { toast } from 'sonner'
-import { api, errorMessage } from '@/lib/api'
+import { ApiError, api, errorMessage } from '@/lib/api'
 import type { ConversationView, MessageView } from '@/lib/types'
 import { Button } from '@/components/ui/button'
 import {
@@ -26,18 +26,25 @@ export function invalidateConversations(queryClient: ReturnType<typeof useQueryC
 export function useConversationAction(onDone?: (conversation: ConversationView | null) => void) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async ({ path, method = 'POST' }: { path: string; method?: 'POST' | 'DELETE'; success: string }) => {
+    mutationFn: async ({ path, method = 'POST', body }: { path: string; method?: 'POST' | 'DELETE'; success: string; body?: unknown }) => {
       if (method === 'DELETE') {
         return api.delete<ConversationView | undefined>(path)
       }
-      return api.post<ConversationView>(path)
+      return api.post<ConversationView>(path, body)
     },
     onSuccess: (data, variables) => {
       toast.success(variables.success)
       invalidateConversations(queryClient)
       onDone?.(data ?? null)
     },
-    onError: (error) => toast.error(errorMessage(error)),
+    onError: (error) => {
+      if (error instanceof ApiError && error.code === 'MODERATION_STATE_CHANGED') {
+        invalidateConversations(queryClient)
+        toast.error('Bu mesajın moderasyon durumu değişti. Mesaj güncel durumuyla yeniden yüklendi.')
+        return
+      }
+      toast.error(errorMessage(error))
+    },
   })
 }
 
@@ -70,7 +77,7 @@ export function OwnerActions({
           disabled={busy}
           onClick={() => action.mutate({ path: `/api/owner/conversations/${id}/approve`, success: 'Mesajlar onaylandı.' })}
         >
-          <Check /> Onayla
+          <Check /> {conversation.pendingMessageCount > 1 ? 'Bekleyen mesajları onayla' : 'Konuşmayı onayla'}
         </Button>
       )}
       {conversation.status === 'PUBLISHED' && onShare && (
@@ -163,16 +170,16 @@ export function MessageModeration({ message }: { message: MessageView }) {
     <div className="mt-2 flex gap-2">
       {message.moderationStatus === 'PENDING' && (
         <>
-          <Button size="sm" variant="secondary" disabled={action.isPending} onClick={() => action.mutate({ path: `/api/owner/messages/${message.id}/approve`, success: 'Mesaj onaylandı.' })}>
-            <Check /> Onayla
+          <Button size="sm" variant="secondary" disabled={action.isPending} onClick={() => action.mutate({ path: `/api/owner/messages/${message.id}/approve`, success: 'Mesaj onaylandı.', body: { expectedModerationRevision: message.moderationRevision ?? 0 } })}>
+            <Check /> Mesajı onayla
           </Button>
-          <Button size="sm" variant="ghost" disabled={action.isPending} onClick={() => action.mutate({ path: `/api/owner/messages/${message.id}/reject`, success: 'Mesaj reddedildi.' })}>
-            Reddet
+          <Button size="sm" variant="ghost" disabled={action.isPending} onClick={() => action.mutate({ path: `/api/owner/messages/${message.id}/reject`, success: 'Mesaj reddedildi.', body: { expectedModerationRevision: message.moderationRevision ?? 0 } })}>
+            Mesajı reddet
           </Button>
         </>
       )}
       {message.moderationStatus === 'REJECTED' && (
-        <Button size="sm" variant="ghost" disabled={action.isPending} onClick={() => action.mutate({ path: `/api/owner/messages/${message.id}/approve`, success: 'Mesaj onaylandı.' })}>
+        <Button size="sm" variant="ghost" disabled={action.isPending} onClick={() => action.mutate({ path: `/api/owner/messages/${message.id}/approve`, success: 'Mesaj onaylandı.', body: { expectedModerationRevision: message.moderationRevision ?? 0 } })}>
           <Undo2 /> Yine de onayla
         </Button>
       )}

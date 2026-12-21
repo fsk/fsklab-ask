@@ -27,6 +27,10 @@ if (!('IntersectionObserver' in window)) {
   Object.defineProperty(globalThis, 'IntersectionObserver', { value: IntersectionObserverMock, writable: true })
 }
 
+if (typeof Element.prototype.scrollIntoView !== 'function') {
+  Element.prototype.scrollIntoView = () => undefined
+}
+
 if (!('ResizeObserver' in window)) {
   class ResizeObserverMock {
     observe() {}

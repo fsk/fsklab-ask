@@ -15,7 +15,9 @@ export function formatRelative(value: string | Date) {
   if (hours < 24) return `${hours} sa önce`
   const days = Math.floor(hours / 24)
   if (days < 7) return `${days} gün önce`
-  return new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'short', year: date.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' }).format(date)
+  const sameYear = date.getFullYear() === new Date().getFullYear()
+  const year = sameYear ? undefined : 'numeric'
+  return new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'short', year }).format(date)
 }
 
 export function initials(name: string) {

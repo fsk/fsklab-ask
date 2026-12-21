@@ -3,6 +3,10 @@ dist/
 target/
 data/
 .env
+.env.*
+!.env.example
+*.env
+incoming/
 *.log
 .DS_Store
 .idea/

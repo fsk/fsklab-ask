@@ -25,14 +25,14 @@ export function UsernameField({
   const [checking, setChecking] = useState(false)
 
   useEffect(() => {
-    if (value.trim().length < 3) {
+    if (value.length < 1) {
       setStatus(null)
       return
     }
     setChecking(true)
     const timer = setTimeout(() => {
       api
-        .get<{ available: boolean; reason: string | null }>(`/api/public/usernames/${encodeURIComponent(value.trim())}/availability${queryString({})}`)
+        .get<{ available: boolean; reason: string | null }>(`/api/public/usernames/${encodeURIComponent(value)}/availability${queryString({})}`)
         .then(setStatus)
         .catch(() => setStatus(null))
         .finally(() => setChecking(false))
@@ -40,7 +40,24 @@ export function UsernameField({
     return () => clearTimeout(timer)
   }, [value])
 
-  const message = error ?? (status && !status.available ? status.reason : null)
+  const unavailableReason = status && !status.available ? status.reason : null
+  const message = error ?? unavailableReason
+
+  let helpClass = 'text-muted-foreground'
+  if (message) {
+    helpClass = 'text-destructive'
+  } else if (status?.available) {
+    helpClass = 'text-emerald-700 dark:text-emerald-300'
+  }
+
+  let helpText = '1–30 karakter; harf, rakam ve alt çizgi. En az bir harf içermelidir. Profil bağlantın bu adla oluşturulur.'
+  if (message) {
+    helpText = message
+  } else if (checking) {
+    helpText = 'Kontrol ediliyor…'
+  } else if (status?.available) {
+    helpText = 'Bu kullanıcı adı kullanılabilir.'
+  }
 
   return (
     <div className="space-y-2">
@@ -50,10 +67,13 @@ export function UsernameField({
         <Input
           id="username"
           value={value}
-          onChange={(event) => onChange(event.target.value.replace(/\s/g, ''))}
+          onChange={(event) => onChange(event.target.value)}
           className="pl-9"
-          minLength={3}
+          minLength={1}
+          pattern="(?=.*[A-Za-z])[A-Za-z0-9_]{1,30}"
+          title="1–30 karakter; yalnızca harf, rakam ve alt çizgi. En az bir harf içermelidir."
           maxLength={30}
+          autoComplete="username"
           autoCapitalize="none"
           autoCorrect="off"
           spellCheck={false}
@@ -62,14 +82,8 @@ export function UsernameField({
           required
         />
       </div>
-      <p id="username-help" className={cn('text-xs', message ? 'text-destructive' : status?.available ? 'text-emerald-700 dark:text-emerald-300' : 'text-muted-foreground')}>
-        {message
-          ? message
-          : checking
-            ? 'Kontrol ediliyor…'
-            : status?.available
-              ? 'Bu kullanıcı adı kullanılabilir.'
-              : '3–30 karakter; harf, rakam ve alt çizgi. Profil bağlantın bu adla oluşturulur.'}
+      <p id="username-help" className={cn('text-xs', helpClass)}>
+        {helpText}
       </p>
     </div>
   )
@@ -136,7 +150,7 @@ export function OnboardingPage() {
     setErrors({})
     try {
       const profile = await api.post<OwnerProfile>('/api/auth/onboarding', {
-        username: username.trim(),
+        username,
         displayName,
         biography,
         questionPrompt: prompt,
@@ -229,9 +243,14 @@ export function SettingsPage() {
     setSaving(true)
     setErrors({})
     try {
-      await api.put('/api/owner/profile', { username: username.trim(), displayName, biography, questionPrompt: prompt })
+      await api.put('/api/owner/profile', { username, displayName, biography, questionPrompt: prompt })
       await api.put('/api/owner/settings', { visibilityMode: visibility, anonymousMessagesEnabled: enabled })
       await refresh()
+      await queryClient.invalidateQueries({ queryKey: ['public-conversations'] })
+      await queryClient.invalidateQueries({ queryKey: ['owner-conversations'] })
+      await queryClient.invalidateQueries({ queryKey: ['conversation'] })
+      await queryClient.invalidateQueries({ queryKey: ['anonymous-inbox'] })
+      await queryClient.invalidateQueries({ queryKey: ['profile-search'] })
       toast.success('Ayarlar kaydedildi.')
     } catch (error) {
       if (error instanceof ApiError) setErrors({ ...error.fields, form: error.message })
@@ -286,6 +305,8 @@ export function SettingsPage() {
 
   if (!profile) return null
 
+  const confirmationMismatch = confirmation.trim().toLowerCase() !== profile.username.toLowerCase()
+
   return (
     <div className="space-y-6">
       <Link to="/panel" className="inline-flex min-h-10 items-center gap-1.5 text-sm font-semibold text-muted-foreground hover:text-foreground">
@@ -298,7 +319,7 @@ export function SettingsPage() {
         <div className="flex flex-wrap items-center gap-4">
           <UserAvatar src={profile.avatarUrl} name={profile.displayName} size="lg" />
           <div className="flex flex-wrap gap-2">
-            <input ref={fileInput} type="file" accept="image/png,image/jpeg,image/gif" className="sr-only" id="avatar-file" onChange={(e) => upload(e.target.files?.[0])} />
+            <input ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" id="avatar-file" onChange={(e) => upload(e.target.files?.[0])} />
             <Button variant="outline" size="sm" asChild>
               <label htmlFor="avatar-file" className="cursor-pointer"><ImagePlus /> Fotoğraf yükle</label>
             </Button>
@@ -309,7 +330,7 @@ export function SettingsPage() {
             )}
           </div>
         </div>
-        <p className="mt-3 text-xs text-muted-foreground">PNG, JPEG veya GIF, en fazla 2 MB.</p>
+        <p className="mt-3 text-xs text-muted-foreground">JPEG, PNG veya WebP, en fazla 5 MB.</p>
       </section>
 
       <form onSubmit={saveProfile} className="space-y-6">
@@ -408,7 +429,7 @@ export function SettingsPage() {
           <Input id="delete-confirmation" value={confirmation} onChange={(e) => setConfirmation(e.target.value)} autoComplete="off" />
           <DialogFooter>
             <Button variant="ghost" onClick={() => setDeleteOpen(false)}>Vazgeç</Button>
-            <Button variant="destructive" disabled={confirmation.trim().toLowerCase() !== profile.username.toLowerCase()} onClick={deleteAccount}>
+            <Button variant="destructive" disabled={confirmationMismatch} onClick={deleteAccount}>
               Hesabı kalıcı olarak sil
             </Button>
           </DialogFooter>

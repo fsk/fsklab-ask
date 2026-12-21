@@ -5,12 +5,25 @@ import codes.fsk.ask.common.ApiException;
 import codes.fsk.ask.config.AppProperties;
 import codes.fsk.ask.conversation.Conversation;
 import codes.fsk.ask.conversation.ConversationRepository;
+import codes.fsk.ask.conversation.DatabaseLocks;
 import codes.fsk.ask.moderation.ContentModerationService;
+import codes.fsk.ask.storage.StorageCleanupService;
+import codes.fsk.ask.storage.StorageException;
+import codes.fsk.ask.storage.StorageKeys;
+import codes.fsk.ask.storage.StorageRegistry;
+import codes.fsk.ask.storage.StorageObjectRepository;
+import codes.fsk.ask.storage.StorageService;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import codes.fsk.ask.user.UserAccount;
 import codes.fsk.ask.user.UserRepository;
+import java.io.IOException;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -18,11 +31,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.multipart.MultipartFile;
-import lombok.RequiredArgsConstructor;
-
 @Service
-@RequiredArgsConstructor
 public class ProfileService {
 
     public static final String DEFAULT_PROMPT = "Bana anonim olarak bir şey sor...";
@@ -35,10 +44,36 @@ public class ProfileService {
     private final ProfileSettingsRepository settings;
     private final UserRepository users;
     private final ConversationRepository conversations;
-    private final AvatarStorageService avatars;
+    private final StorageRegistry storage;
+    private final StorageCleanupService cleanup;
+    private final StorageObjectRepository storageObjects;
+    private final AvatarImageProcessor processor;
+    private final DatabaseLocks locks;
+    private final TransactionTemplate transactions;
     private final ContentModerationService moderation;
     private final CurrentUser currentUser;
     private final AppProperties properties;
+
+    public ProfileService(ProfileRepository profiles, ProfileSettingsRepository settings, UserRepository users,
+                          ConversationRepository conversations, StorageRegistry storage, StorageCleanupService cleanup,
+                          StorageObjectRepository storageObjects,
+                          AvatarImageProcessor processor, DatabaseLocks locks, ContentModerationService moderation,
+                          CurrentUser currentUser, AppProperties properties,
+                          PlatformTransactionManager transactionManager) {
+        this.profiles = profiles;
+        this.settings = settings;
+        this.users = users;
+        this.conversations = conversations;
+        this.storage = storage;
+        this.cleanup = cleanup;
+        this.storageObjects = storageObjects;
+        this.processor = processor;
+        this.locks = locks;
+        this.moderation = moderation;
+        this.currentUser = currentUser;
+        this.properties = properties;
+        this.transactions = new TransactionTemplate(transactionManager);
+    }
 
     public record Availability(boolean available, String reason) {}
 
@@ -84,7 +119,8 @@ public class ProfileService {
         UUID userId = currentUser.userId().orElse(null);
         if (userId != null) {
             Profile own = profiles.findByUserId(userId).orElse(null);
-            if (own != null && own.getUsernameNormalized().equals(normalized)) {
+            boolean ownUsername = own != null && own.getUsernameNormalized().equals(normalized);
+            if (ownUsername) {
                 return new Availability(true, null);
             }
         }
@@ -110,7 +146,9 @@ public class ProfileService {
         String avatarUrl = null;
         String avatarSource = "NONE";
 
-        if (profiles.existsByUsernameNormalized(UsernamePolicy.normalize(username))) {
+        String normalizedUsername = UsernamePolicy.normalize(username);
+        locks.lockUsername(normalizedUsername);
+        if (profiles.existsByUsernameNormalized(normalizedUsername)) {
             throw usernameTaken();
         }
         Profile profile = new Profile(userId, username, displayName, avatarUrl, avatarSource, biography, prompt);
@@ -119,29 +157,122 @@ public class ProfileService {
         } catch (DataIntegrityViolationException ex) {
             throw usernameTaken();
         }
-        settings.save(new ProfileSettings(profile.getId()));
+        ProfileSettings profileSettings = new ProfileSettings(profile.getId());
+        settings.save(profileSettings);
         return ownerProfile(profile);
     }
 
-    @Transactional
     public OwnerProfile update(UUID userId, UpdateProfileRequest request) {
-        Profile profile = requireByUser(userId);
-        if (request.username() != null && !request.username().isBlank()) {
-            String username = requireUsername(request.username());
-            String normalized = UsernamePolicy.normalize(username);
-            if (!normalized.equals(profile.getUsernameNormalized()) && profiles.existsByUsernameNormalized(normalized)) {
+        Profile current = requireByUser(userId);
+        boolean usernameProvided = request.username() != null;
+        String requestedUsername = null;
+        if (usernameProvided) {
+            requestedUsername = requireUsername(request.username());
+        }
+        String normalized = requestedUsername == null ? null : UsernamePolicy.normalize(requestedUsername);
+        boolean usernameChanged = normalized != null && !normalized.equals(current.getUsernameNormalized());
+        if (!usernameChanged) {
+            return transactions.execute(status -> updateFields(userId, request, null, null, null, null));
+        }
+        boolean taken = profiles.existsByUsernameNormalized(normalized);
+        if (taken) {
+            throw usernameTaken();
+        }
+
+        String sourceKey = current.getAvatarObjectKey();
+        String sourceStorage = current.getAvatarStorage();
+        long expectedVersion = current.getVersion();
+        UUID profileId = current.getId();
+        boolean migrateImage = sourceKey != null && sourceStorage != null;
+        String targetKey = null;
+        String targetStorage = null;
+        if (migrateImage) {
+            StorageService destination = storage.active();
+            targetStorage = destination.type();
+            targetKey = StorageKeys.avatarKey(normalized);
+            cleanup.registerPending(profileId, targetKey, targetStorage);
+            try {
+                copyAvatar(sourceKey, sourceStorage, targetKey, destination);
+                destination.metadata(targetKey);
+            } catch (RuntimeException ex) {
+                cleanup.queueDeletion(profileId, targetKey, targetStorage);
+                throw AvatarService.storageUnavailable();
+            }
+        }
+
+        String copiedKey = targetKey;
+        String copiedStorage = targetStorage;
+        try {
+            OwnerProfile result = transactions.execute(status -> updateFields(
+                    userId, request, normalized, new Migration(expectedVersion, sourceKey, copiedKey, copiedStorage),
+                    copiedKey, copiedStorage));
+            if (migrateImage) {
+                cleanup.attemptDeletion(sourceStorage, sourceKey);
+            }
+            return result;
+        } catch (RuntimeException ex) {
+            if (copiedKey != null) {
+                cleanup.queueDeletion(profileId, copiedKey, copiedStorage);
+            }
+            if (ex instanceof DataIntegrityViolationException) {
                 throw usernameTaken();
             }
-            profile.setUsername(username);
+            if (ex instanceof ObjectOptimisticLockingFailureException) {
+                throw AvatarService.profileChanged();
+            }
+            throw ex;
+        }
+    }
+
+    private OwnerProfile updateFields(UUID userId, UpdateProfileRequest request, String newUsername,
+                                      Migration migration, String copiedKey, String copiedStorage) {
+        UserAccount account = users.findById(userId).orElse(null);
+        boolean inactive = account == null || account.isDeleted();
+        if (inactive) {
+            throw ApiException.unauthorized("Oturum bulunamadı.");
+        }
+        if (newUsername != null) {
+            locks.lockUsername(newUsername);
+        }
+        Profile profile = profiles.findLockedByUserId(userId)
+                .orElseThrow(() -> ApiException.notFound("Önce profilini oluşturmalısın."));
+        if (newUsername != null) {
+            boolean concurrentChange = profile.getVersion() != migration.expectedVersion()
+                    || !Objects.equals(profile.getAvatarObjectKey(), migration.sourceKey());
+            if (concurrentChange) {
+                throw AvatarService.profileChanged();
+            }
+            boolean usernameTaken = profiles.existsByUsernameNormalized(newUsername);
+            if (usernameTaken) {
+                throw usernameTaken();
+            }
+            profile.setUsername(newUsername);
+            if (copiedKey != null) {
+                boolean activated = cleanup.activate(copiedKey, copiedStorage);
+                if (!activated) {
+                    throw AvatarService.profileChanged();
+                }
+                cleanup.markForDeletion(profile.getId(), migration.sourceKey(), profile.getAvatarStorage());
+                profile.setStoredAvatar(copiedKey, copiedStorage, UUID.randomUUID());
+            }
+        } else if (request.username() != null) {
+            String normalizedRequest = UsernamePolicy.normalize(requireUsername(request.username()));
+            boolean changedMeanwhile = !normalizedRequest.equals(profile.getUsernameNormalized());
+            if (changedMeanwhile) {
+                throw AvatarService.profileChanged();
+            }
         }
         if (request.displayName() != null) {
-            profile.setDisplayName(requireDisplayName(request.displayName()));
+            String displayName = requireDisplayName(request.displayName());
+            profile.setDisplayName(displayName);
         }
         if (request.biography() != null) {
-            profile.setBiography(moderation.cleanText(request.biography(), 200, "Biyografi en fazla 200 karakter olabilir."));
+            String biography = moderation.cleanText(request.biography(), 200, "Biyografi en fazla 200 karakter olabilir.");
+            profile.setBiography(biography);
         }
         if (request.questionPrompt() != null) {
-            profile.setQuestionPrompt(promptOrDefault(request.questionPrompt()));
+            String prompt = promptOrDefault(request.questionPrompt());
+            profile.setQuestionPrompt(prompt);
         }
         try {
             profiles.saveAndFlush(profile);
@@ -151,16 +282,41 @@ public class ProfileService {
         return ownerProfile(profile);
     }
 
+    private void copyAvatar(String sourceKey, String sourceStorage, String targetKey, StorageService destination) {
+        boolean sameStorage = sourceStorage.equals(destination.type());
+        boolean legacy = "legacy".equals(sourceStorage);
+        if (sameStorage && !legacy) {
+            destination.copy(sourceKey, targetKey);
+            return;
+        }
+        StorageService source = storage.forType(sourceStorage);
+        byte[] content;
+        try (StorageService.StoredObject object = source.download(sourceKey)) {
+            content = object.content().readAllBytes();
+        } catch (IOException ex) {
+            throw new StorageException("Profil fotoğrafı okunamadı.", false, ex);
+        }
+        if (legacy) {
+            content = processor.process(content);
+        }
+        destination.upload(targetKey, content, "image/webp");
+    }
+
+    private record Migration(long expectedVersion, String sourceKey, String targetKey, String targetStorage) {}
+
     @Transactional
     public OwnerProfile updateSettings(UUID userId, SettingsRequest request) {
         Profile profile = requireByUser(userId);
-        ProfileSettings current = settings.findById(profile.getId()).orElseGet(() -> new ProfileSettings(profile.getId()));
-        String mode = request.visibilityMode() == null ? current.getVisibilityMode() : request.visibilityMode();
+        UUID profileId = profile.getId();
+        ProfileSettings current = settings.findById(profileId).orElseGet(() -> new ProfileSettings(profileId));
+        boolean visibilityMissing = request.visibilityMode() == null;
+        String mode = visibilityMissing ? current.getVisibilityMode() : request.visibilityMode();
         if (!VISIBILITY.contains(mode)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "Geçersiz görünürlük ayarı.",
                     Map.of("visibilityMode", "Geçersiz görünürlük ayarı."));
         }
-        boolean enabled = request.anonymousMessagesEnabled() == null
+        boolean anonymousSettingMissing = request.anonymousMessagesEnabled() == null;
+        boolean enabled = anonymousSettingMissing
                 ? current.isAnonymousMessagesEnabled()
                 : request.anonymousMessagesEnabled();
         current.update(mode, enabled);
@@ -168,40 +324,25 @@ public class ProfileService {
         return ownerProfile(profile);
     }
 
-    @Transactional
-    public OwnerProfile uploadAvatar(UUID userId, MultipartFile file) {
-        Profile profile = requireByUser(userId);
-        String url = avatars.store(profile.getId(), file);
-        avatars.delete(profile.getAvatarUrl());
-        profile.setAvatar(url, "UPLOAD");
-        profiles.save(profile);
-        return ownerProfile(profile);
-    }
-
-    @Transactional
-    public OwnerProfile removeAvatar(UUID userId) {
-        Profile profile = requireByUser(userId);
-        avatars.delete(profile.getAvatarUrl());
-        profile.setAvatar(null, "NONE");
-        profiles.save(profile);
-        return ownerProfile(profile);
-    }
-
     @Transactional(readOnly = true)
     public PublicProfile publicProfile(String username) {
         Profile profile = requirePublic(username);
-        ProfileSettings profileSettings = settings.findById(profile.getId()).orElseGet(() -> new ProfileSettings(profile.getId()));
-        boolean owner = currentUser.userId().map(profile.getUserId()::equals).orElse(false);
+        UUID profileId = profile.getId();
+        ProfileSettings profileSettings = settings.findById(profileId).orElseGet(() -> new ProfileSettings(profileId));
+        Optional<UUID> userId = currentUser.userId();
+        boolean owner = userId.map(profile.getUserId()::equals).orElse(false);
         long published = conversations.countByProfileIdAndStatus(profile.getId(), Conversation.PUBLISHED);
+        boolean anonymousMessagesEnabled = profileSettings.isAnonymousMessagesEnabled();
+        String publicProfileUrl = profileUrl(profile);
         return new PublicProfile(
                 profile.getUsername(),
                 profile.getDisplayName(),
-                profile.getAvatarUrl(),
+                profile.publicAvatarUrl(),
                 profile.getBiography(),
                 profile.getQuestionPrompt(),
                 published,
-                profileSettings.isAnonymousMessagesEnabled(),
-                profileUrl(profile),
+                anonymousMessagesEnabled,
+                publicProfileUrl,
                 owner);
     }
 
@@ -214,7 +355,7 @@ public class ProfileService {
         if (term.startsWith("@")) {
             term = term.substring(1);
         }
-        if (term.length() < 2) {
+        if (term.isEmpty()) {
             return List.of();
         }
         if (term.length() > 50) {
@@ -222,36 +363,47 @@ public class ProfileService {
         }
         term = term.replace("%", "").replace("_", "\\_");
         String prefix = term.replace("\\_", "_");
-        return profiles.search(term, prefix, PageRequest.of(0, 8)).stream()
-                .map(p -> new SearchResult(p.getUsername(), p.getDisplayName(), p.getAvatarUrl(), p.getBiography(), profileUrl(p)))
+        PageRequest page = PageRequest.of(0, 8);
+        return profiles.search(term, prefix, page).stream()
+                .map(p -> {
+                    String url = profileUrl(p);
+                    return new SearchResult(p.getUsername(), p.getDisplayName(), p.publicAvatarUrl(), p.getBiography(), url);
+                })
                 .toList();
     }
 
     @Transactional(readOnly = true)
     public OwnerProfile ownerProfile(UUID userId) {
-        return ownerProfile(requireByUser(userId));
+        Profile profile = requireByUser(userId);
+        return ownerProfile(profile);
     }
 
     public OwnerProfile ownerProfile(Profile profile) {
-        ProfileSettings profileSettings = settings.findById(profile.getId()).orElseGet(() -> new ProfileSettings(profile.getId()));
+        UUID profileId = profile.getId();
+        ProfileSettings profileSettings = settings.findById(profileId).orElseGet(() -> new ProfileSettings(profileId));
+        String ownerProfileUrl = profileUrl(profile);
         return new OwnerProfile(
                 profile.getId(),
                 profile.getUsername(),
                 profile.getDisplayName(),
-                profile.getAvatarUrl(),
+                profile.publicAvatarUrl(),
                 profile.getAvatarSource(),
                 profile.getBiography(),
                 profile.getQuestionPrompt(),
-                profileUrl(profile),
+                ownerProfileUrl,
                 profileSettings.getVisibilityMode(),
                 profileSettings.isAnonymousMessagesEnabled());
     }
 
     public Profile requirePublic(String username) {
-        if (username == null || UsernamePolicy.reserved(username) || !UsernamePolicy.validFormat(username)) {
+        boolean invalidUsername = username == null
+                || UsernamePolicy.reserved(username)
+                || !UsernamePolicy.validFormat(username);
+        if (invalidUsername) {
             throw ApiException.notFound("Profil bulunamadı.");
         }
-        return profiles.findByUsernameNormalized(UsernamePolicy.normalize(username))
+        String normalized = UsernamePolicy.normalize(username);
+        return profiles.findByUsernameNormalized(normalized)
                 .orElseThrow(() -> ApiException.notFound("Profil bulunamadı."));
     }
 
@@ -261,15 +413,28 @@ public class ProfileService {
     }
 
     public ProfileSettings settingsFor(Profile profile) {
-        return settings.findById(profile.getId()).orElseGet(() -> new ProfileSettings(profile.getId()));
+        UUID profileId = profile.getId();
+        return settings.findById(profileId).orElseGet(() -> new ProfileSettings(profileId));
     }
 
     public String profileUrl(Profile profile) {
         return properties.baseUrl() + "/" + profile.getUsername();
     }
 
-    public void deleteUploadedAvatar(UUID userId) {
-        profiles.findByUserId(userId).ifPresent(profile -> avatars.delete(profile.getAvatarUrl()));
+    /** Hesap silme transaction'ı içinde çağrılır; nesneler commit sonrasında silinir. */
+    public void queueAvatarDeletion(Profile profile) {
+        if (profile.getAvatarObjectKey() != null) {
+            cleanup.markForDeletion(profile.getId(), profile.getAvatarObjectKey(), profile.getAvatarStorage());
+        }
+        for (var object : storageObjects.findByProfileId(profile.getId())) {
+            if (!"DELETING".equals(object.getStatus())) {
+                cleanup.markForDeletion(profile.getId(), object.getObjectKey(), object.getStorageType());
+            }
+        }
+    }
+
+    public void cleanupAfterAccountDeletion(UUID userId) {
+        cleanup.retryPendingCleanup();
     }
 
     private String requireUsername(String username) {
@@ -277,12 +442,13 @@ public class ProfileService {
         if (error != null) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_USERNAME", error, Map.of("username", error));
         }
-        return username.trim();
+        return UsernamePolicy.normalize(username);
     }
 
     private String requireDisplayName(String displayName) {
         String cleaned = moderation.cleanText(displayName, 50, "Görünen ad en fazla 50 karakter olabilir.");
-        if (cleaned == null || cleaned.codePointCount(0, cleaned.length()) < 2) {
+        boolean displayNameTooShort = cleaned == null || cleaned.codePointCount(0, cleaned.length()) < 2;
+        if (displayNameTooShort) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "Görünen ad en az 2 karakter olmalı.",
                     Map.of("displayName", "Görünen ad en az 2 karakter olmalı."));
         }
