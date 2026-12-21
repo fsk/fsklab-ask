@@ -294,12 +294,15 @@ jobs:
           set -euo pipefail
           git archive --format=tar.gz --output=/tmp/fsklab-ask.tar.gz "$RELEASE_SHA"
           test -s /tmp/fsklab-ask.tar.gz
-          if tar -tzf /tmp/fsklab-ask.tar.gz | grep -E '(^|/)(\.env|\.env\.[^/]*)$' | grep -Ev '(^|/)\.env\.example$'; then
+          archive_listing="$(mktemp)"
+          trap 'rm -f "$archive_listing"' EXIT
+          tar -tzf /tmp/fsklab-ask.tar.gz > "$archive_listing"
+          if grep -E '(^|/)(\.env|\.env\.[^/]*)$' "$archive_listing" | grep -Ev '(^|/)\.env\.example$'; then
             echo "::error::Source archive contains an environment file."
             exit 1
           fi
           for required in docker-compose.yml backend/Dockerfile infrastructure/nginx/nginx.conf infrastructure/deploy/deploy.sh; do
-            tar -tzf /tmp/fsklab-ask.tar.gz | grep -qx "$required" || {
+            grep -Fxq "$required" "$archive_listing" || {
               echo "::error::Source archive is missing $required."
               exit 1
             }
