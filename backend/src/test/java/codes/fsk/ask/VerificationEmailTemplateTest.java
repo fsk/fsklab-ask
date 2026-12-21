@@ -5,19 +5,20 @@ import static org.assertj.core.api.Assertions.assertThat;
 import codes.fsk.ask.config.AppProperties;
 import codes.fsk.ask.mail.EmailMessage;
 import codes.fsk.ask.mail.EmailTemplates;
+import codes.fsk.ask.support.PostgresIntegrationTest;
 import java.awt.image.BufferedImage;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.TestPropertySource;
 
-@SpringBootTest(properties = {
+@TestPropertySource(properties = {
         "app.public-base-url=https://ask.fsk.codes",
         "app.environment=development"
 })
-class VerificationEmailTemplateTest {
+class VerificationEmailTemplateTest extends PostgresIntegrationTest {
 
     @Autowired EmailTemplates templates;
     @Autowired AppProperties properties;
