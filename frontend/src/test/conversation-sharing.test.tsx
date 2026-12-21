@@ -150,7 +150,7 @@ describe('Soru ve cevap paylaşımı', () => {
     expect(within(editor).getByRole('radio', { name: 'Midnight' })).toHaveAttribute('aria-checked', 'true')
     await user.click(within(editor).getByRole('radio', { name: 'Lavender' }))
     expect(await within(editor).findByAltText(/Lavender temasında soru ve cevap hikâyesi önizlemesi/)).toBeInTheDocument()
-    expect(within(editor).getByRole('button', { name: 'Hikâyede paylaş' })).toBeInTheDocument()
+    expect(within(editor).getByRole('button', { name: 'Instagram Hikâyemde Paylaş' })).toBeInTheDocument()
   })
 
   it('konuşma artık uygun değilse paylaşımı kapatır ve açıklama gösterir', async () => {

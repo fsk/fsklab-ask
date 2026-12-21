@@ -42,7 +42,26 @@ export function supportsFileShare(file: File) {
 }
 
 export function isShareCancellation(error: unknown) {
-  return error instanceof DOMException && error.name === 'AbortError'
+  return typeof error === 'object' && error !== null && 'name' in error && error.name === 'AbortError'
+}
+
+export const FILE_SHARE_UNSUPPORTED_MESSAGE = 'Bu tarayıcı görsel paylaşımını desteklemiyor. “Görseli indir” ile PNG dosyasını kaydedip Instagram hikâyene ekleyebilirsin.'
+
+export const FILE_SHARE_FAILED_MESSAGE = 'Paylaşım menüsü açılamadı. “Görseli indir” ile PNG dosyasını kaydedip Instagram hikâyene ekleyebilirsin.'
+
+export function pngFiles(blobs: Blob[], name: (index: number, total: number) => string) {
+  return blobs.map((blob, index) => new File([blob], name(index, blobs.length), { type: 'image/png', lastModified: Date.now() }))
+}
+
+export function canShareFiles(files: File[]) {
+  if (files.length === 0) return false
+  try {
+    return supportsNativeShare()
+      && typeof navigator.canShare === 'function'
+      && navigator.canShare({ files })
+  } catch {
+    return false
+  }
 }
 
 export type NativeShareResult = 'shared' | 'cancelled' | 'unsupported' | 'failed'

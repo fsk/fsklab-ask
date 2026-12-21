@@ -1,0 +1,45 @@
+[[data-source]]
+comment = ""
+database = "ask"
+driver = "postgres"
+host = "127.0.0.1"
+id = "f582d390-63c7-4bc2-8e9a-62d31c31d147"
+name = "ASK - PROD"
+port = 15432
+properties = []
+readOnly = false
+savePassword = false
+ssl = "prefer"
+sslCaFile = ""
+sslCertFile = ""
+sslKeyFile = ""
+url = ""
+urlOnly = false
+user = "ask_user"
+vendor = ""
+
+[data-source.introspection]
+allDatabases = true
+allSchemas = true
+databases = []
+objectFilter = ""
+schemas = []
+showSystem = false
+showTemplates = false
+
+[data-source.options]
+defaultSchema = ""
+singleDatabase = false
+startupScript = ""
+timeZone = ""
+transaction = "auto"
+
+[data-source.ssh]
+auth = "keyPair"
+config = ""
+enabled = true
+host = "5.189.182.66"
+keyFile = "/Users/fsk/.ssh/fsklab_ask_deploy"
+port = 22
+saveSecret = false
+user = "deploy"

@@ -339,6 +339,34 @@ describe('Hesap girişi', () => {
     expect(screen.getByText('E-posta adresine bir doğrulama bağlantısı gönderdik. Hesabını oluşturmak için gelen kutunu kontrol et.')).toBeInTheDocument()
   })
 
+  it('giriş formunda kullanıcı adıyla giriş isteği gönderir', async () => {
+    const user = userEvent.setup()
+    const bodies: unknown[] = []
+    handler = (url, init) => {
+      if (url.startsWith('/api/config')) return { body: config }
+      if (url.startsWith('/api/auth/me')) return { body: anonymousMe }
+      if (url.startsWith('/api/auth/csrf')) return { body: { headerName: 'X-XSRF-TOKEN', token: 'test-token' } }
+      if (url.startsWith('/api/auth/login')) {
+        bodies.push(JSON.parse(String(init?.body)))
+        return { status: 401, body: { code: 'UNAUTHORIZED', message: 'E-posta, kullanıcı adı veya şifre hatalı.', fields: {} } }
+      }
+      return undefined
+    }
+    renderApp('/giris')
+    const identifier = await screen.findByLabelText('E-posta veya kullanıcı adı')
+    expect(identifier).toHaveAttribute('type', 'text')
+    expect(identifier).toHaveAttribute('autocomplete', 'username')
+    await user.type(identifier, 'furkan')
+    await user.type(screen.getByLabelText('Şifre'), 'dogru-sifre-1')
+    expect((identifier as HTMLInputElement).checkValidity()).toBe(true)
+    await user.click(screen.getByRole('button', { name: 'Giriş yap' }))
+    await waitFor(() => expect(bodies).toEqual([{ email: 'furkan', password: 'dogru-sifre-1' }]))
+    expect(await screen.findByRole('alert')).toHaveTextContent('E-posta, kullanıcı adı veya şifre hatalı.')
+
+    await user.click(screen.getByRole('tab', { name: 'Kayıt ol' }))
+    expect(screen.getByLabelText('E-posta')).toHaveAttribute('type', 'email')
+  })
+
   it('giriş formunda hatalı bilgileri bildirir', async () => {
     const user = userEvent.setup()
     handler = (url) => {
@@ -349,7 +377,7 @@ describe('Hesap girişi', () => {
       return undefined
     }
     renderApp('/giris')
-    await user.type(await screen.findByLabelText('E-posta'), 'deniz@example.com')
+    await user.type(await screen.findByLabelText('E-posta veya kullanıcı adı'), 'deniz@example.com')
     await user.type(screen.getByLabelText('Şifre'), 'yanlis')
     await user.click(screen.getByRole('button', { name: 'Giriş yap' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('E-posta veya şifre hatalı.')

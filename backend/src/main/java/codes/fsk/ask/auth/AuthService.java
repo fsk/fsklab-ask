@@ -153,20 +153,24 @@ public class AuthService {
         String clientKey = rateLimiter.clientKey(httpRequest);
         int authPerIpPerHour = properties.rateLimit().authPerIpPerHour();
         rateLimiter.check("auth-ip", clientKey, authPerIpPerHour, Duration.ofHours(1));
-        boolean emailMissing = request == null || request.email() == null;
-        String email = emailMissing ? "" : request.email().trim().toLowerCase(Locale.ROOT);
+        boolean identifierMissing = request == null || request.email() == null;
+        String identifier = identifierMissing ? "" : request.email().trim().toLowerCase(Locale.ROOT);
         boolean passwordMissing = request == null || request.password() == null;
         String password = passwordMissing ? "" : request.password();
-        boolean credentialsInvalid = email.isEmpty()
+        boolean credentialsInvalid = identifier.isEmpty()
                 || password.isEmpty()
                 || password.getBytes(StandardCharsets.UTF_8).length > 72;
         if (credentialsInvalid) {
-            throw ApiException.unauthorized("E-posta veya şifre hatalı.");
+            throw ApiException.unauthorized("E-posta, kullanıcı adı veya şifre hatalı.");
         }
         String hmacSecret = properties.hmacSecret();
-        String loginKey = CryptoUtils.hmacSha256(hmacSecret, "login:" + email);
+        String loginKey = CryptoUtils.hmacSha256(hmacSecret, "login:" + identifier);
         rateLimiter.check("login-email", loginKey, 10, Duration.ofMinutes(15));
-        UserAccount user = accounts.authenticate(email, password);
+        accounts.findByLoginIdentifier(identifier).ifPresent(account -> {
+            String accountKey = CryptoUtils.hmacSha256(hmacSecret, "login-account:" + account.getId());
+            rateLimiter.check("login-account", accountKey, 10, Duration.ofMinutes(15));
+        });
+        UserAccount user = accounts.authenticate(identifier, password);
         if (!user.isEmailVerified()) {
             throw new ApiException(HttpStatus.FORBIDDEN, "EMAIL_NOT_VERIFIED",
                     "Giriş yapmadan önce e-posta adresini doğrulamalısın.");

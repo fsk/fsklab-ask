@@ -9,7 +9,10 @@ import { ExpandableStoryPreview } from './StoryPreview'
 import { UserAvatar } from '@/components/common/Avatar'
 import { cn, copyText, displayHost } from '@/lib/utils'
 import {
+  FILE_SHARE_FAILED_MESSAGE,
+  FILE_SHARE_UNSUPPORTED_MESSAGE,
   NATIVE_SHARE_TEXT,
+  canShareFiles,
   shareNatively,
   storyFileName,
   supportsFileShare,
@@ -294,8 +297,18 @@ export function StoryGenerator({ profile, beforeExport }: { profile: SharingProf
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [fileShare, setFileShare] = useState(false)
+  const [file, setFile] = useState<File | null>(null)
   const [debouncedText, setDebouncedText] = useState(text)
   const renderId = useRef(0)
+  const sharingRef = useRef(false)
+  const mountedRef = useRef(true)
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedText(text), 250)
@@ -308,6 +321,7 @@ export function StoryGenerator({ profile, beforeExport }: { profile: SharingProf
     let disposed = false
     setRendering(true)
     setError(null)
+    setFile(null)
     renderStoryImage({
       username: profile.username,
       displayName: profile.displayName,
@@ -324,8 +338,9 @@ export function StoryGenerator({ profile, beforeExport }: { profile: SharingProf
         url = URL.createObjectURL(generated)
         setBlob(generated)
         setPreview(url)
-        const file = new File([generated], storyFileName(profile.username), { type: 'image/png' })
-        setFileShare(supportsFileShare(file))
+        const prepared = new File([generated], storyFileName(profile.username), { type: 'image/png' })
+        setFile(prepared)
+        setFileShare(supportsFileShare(prepared))
       })
       .catch(() => {
         if (!disposed && id === renderId.current) setError('Hikâye görseli oluşturulamadı. Sayfayı yenileyip tekrar deneyebilirsin.')
@@ -364,22 +379,24 @@ export function StoryGenerator({ profile, beforeExport }: { profile: SharingProf
     toast.success('Hikâye görseli indirildi.')
   }
 
-  async function shareStory() {
-    if (!blob || busy) return
-    if (beforeExport && !(await beforeExport())) return
-    const file = new File([blob], storyFileName(profile.username), { type: 'image/png' })
-    if (!supportsFileShare(file)) {
-      await download()
-      toast.message('Bu tarayıcı görsel paylaşımını desteklemiyor. Görsel indirildi; Instagram hikâyene ekleyebilirsin.')
+  function shareStory() {
+    if (!blob || !file || rendering || sharingRef.current) return
+    if (!canShareFiles([file])) {
+      toast.message(FILE_SHARE_UNSUPPORTED_MESSAGE)
       return
     }
+    sharingRef.current = true
     setBusy(true)
-    const result = await shareNatively({ files: [file], title: 'ask' })
-    setBusy(false)
-    if (result === 'unsupported' || result === 'failed') {
-      await download()
-      toast.message('Paylaşım menüsü kullanılamadı. Görsel indirildi; Instagram hikâyene ekleyebilirsin.')
-    }
+    void shareNatively({ files: [file], title: 'ask' }).then((result) => {
+      sharingRef.current = false
+      if (!mountedRef.current) return
+      setBusy(false)
+      if (result === 'unsupported') {
+        toast.message(FILE_SHARE_UNSUPPORTED_MESSAGE)
+      } else if (result === 'failed') {
+        toast.error(FILE_SHARE_FAILED_MESSAGE)
+      }
+    })
   }
 
   const count = storyTextLength(text)
@@ -481,8 +498,9 @@ export function StoryGenerator({ profile, beforeExport }: { profile: SharingProf
             <ChevronDown className="size-4 transition-transform group-open:rotate-180" aria-hidden />
           </summary>
           <ol className="mt-2 list-decimal space-y-0.5 pl-5 text-muted-foreground">
-            <li>Görseli kaydet.</li>
-            <li>Instagram hikâyene ekle.</li>
+            <li>“Instagram Hikâyemde Paylaş” düğmesine dokun.</li>
+            <li>Açılan paylaşım menüsünde Instagram’ı seç ve görseli hikâyene ekle.</li>
+            <li>Paylaşım menüsü açılmazsa “Görseli indir” ile PNG dosyasını kaydedip Instagram hikâyene ekle.</li>
             <li>Bağlantı çıkartmasına profil linkini yapıştır.</li>
           </ol>
         </details>
@@ -490,18 +508,18 @@ export function StoryGenerator({ profile, beforeExport }: { profile: SharingProf
 
       <div className="story-actions sticky bottom-[calc(-1*max(1.25rem,env(safe-area-inset-bottom)))] z-10 order-3 -mx-5 min-w-0 space-y-2 border-t border-border/70 bg-popover px-5 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0 lg:order-none lg:col-start-1 lg:row-start-2 lg:self-start">
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          <Button type="button" variant="brand" className="col-span-2 px-2 sm:col-span-1" onClick={shareStory} disabled={disabled || busy}>
+          <Button type="button" variant="brand" className="col-span-2 px-2 sm:col-span-1" onClick={shareStory} disabled={disabled || busy || !file} aria-busy={busy}>
             {busy ? <Loader2 className="animate-spin" /> : <InstagramIcon className="size-[18px]" />}
-            Hikâyede paylaş
+            {busy ? 'Paylaşım hazırlanıyor' : 'Instagram Hikâyemde Paylaş'}
           </Button>
-          <Button type="button" variant="outline" onClick={download} disabled={disabled}>
+          <Button type="button" variant="outline" onClick={download} disabled={disabled || busy}>
             <Download /> Görseli indir
           </Button>
           <CopyLinkButton profileUrl={profile.profileUrl} />
         </div>
         {!fileShare && blob && (
           <p className="text-center text-xs text-muted-foreground">
-            Görsel paylaşımı desteklenmiyor; “Hikâyede paylaş” görseli indirir.
+            Görsel paylaşımı desteklenmiyor. “Görseli indir” ile PNG dosyasını kaydedebilirsin.
           </p>
         )}
       </div>

@@ -10,8 +10,11 @@ import { InstagramIcon } from './BrandIcons'
 import { SocialShareActions, ThemeSelector } from './ProfileSharing'
 import { ExpandableStoryPreview } from './StoryPreview'
 import {
+  FILE_SHARE_FAILED_MESSAGE,
+  FILE_SHARE_UNSUPPORTED_MESSAGE,
+  canShareFiles,
+  pngFiles,
   shareNatively,
-  supportsFileShare,
 } from './socialSharing'
 import {
   STORY_THEME_KEY,
@@ -85,12 +88,15 @@ export function ConversationShareDialog({ conversationId, open, onOpenChange }: 
   const [view, setView] = useState<'options' | 'story'>('options')
   const [theme, setTheme] = useState<StoryTheme>(readTheme)
   const [page, setPage] = useState(0)
-  const [images, setImages] = useState<{ urls: string[]; blobs: Blob[] } | null>(null)
+  const [images, setImages] = useState<{ urls: string[]; blobs: Blob[]; files: File[] } | null>(null)
   const [renderError, setRenderError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [reviewOpen, setReviewOpen] = useState(true)
   const reviewInitialized = useRef(false)
+  const reviewedVersion = useRef<string | null>(null)
+  const sharingRef = useRef(false)
   const urlsRef = useRef<string[]>([])
+  const mountedRef = useRef(true)
 
   const preview = query.data
   const blocked = unavailable || (query.isError && unavailableError(query.error))
@@ -103,8 +109,16 @@ export function ConversationShareDialog({ conversationId, open, onOpenChange }: 
   }, [open, preview])
 
   useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
+
+  useEffect(() => {
     if (!open) {
       reviewInitialized.current = false
+      reviewedVersion.current = null
       setUnavailable(false)
       setChanged(false)
       setReviewed(false)
@@ -112,6 +126,30 @@ export function ConversationShareDialog({ conversationId, open, onOpenChange }: 
       setPage(0)
     }
   }, [open])
+
+  useEffect(() => {
+    if (!preview || !reviewedVersion.current || preview.contentVersion === reviewedVersion.current) return
+    reviewedVersion.current = null
+    setReviewed(false)
+    setChanged(true)
+    toast.message('Konuşmanın içeriği değişti. Paylaşmadan önce güncel içeriği kontrol et.')
+  }, [preview])
+
+  useEffect(() => {
+    if (!open || blocked) return
+    const refresh = () => {
+      if (document.visibilityState === 'hidden') return
+      void query.refetch()
+    }
+    const timer = window.setInterval(refresh, 15000)
+    window.addEventListener('focus', refresh)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener('focus', refresh)
+      document.removeEventListener('visibilitychange', refresh)
+    }
+  }, [open, blocked, query.refetch])
 
   useEffect(() => {
     if (!open || !preview || blocked) {
@@ -139,7 +177,8 @@ export function ConversationShareDialog({ conversationId, open, onOpenChange }: 
         if (cancelled) return
         const urls = blobs.map((blob) => URL.createObjectURL(blob))
         urlsRef.current = urls
-        setImages({ urls, blobs })
+        const files = pngFiles(blobs, (index, total) => fileName(preview.username, index, total))
+        setImages({ urls, blobs, files })
         setPage(0)
       })
       .catch(() => {
@@ -221,29 +260,30 @@ export function ConversationShareDialog({ conversationId, open, onOpenChange }: 
     downloadImages()
   }
 
-  async function shareImages() {
-    if (!images || !preview || busy) return
-    if (!(await revalidate())) return
-    const files = images.blobs.map((blob, index) => new File([blob], fileName(preview.username, index, images.blobs.length), { type: 'image/png' }))
-    const allFilesSupported = files.every((file) => supportsFileShare(file)) && supportsFileShare(files[0])
-    let canShareAll = false
-    try {
-      canShareAll = allFilesSupported && typeof navigator.canShare === 'function' && navigator.canShare({ files })
-    } catch {
-      canShareAll = false
-    }
-    if (!canShareAll) {
-      downloadImages()
-      toast.message('Bu tarayıcı görsel paylaşımını desteklemiyor. Görsel indirildi; Instagram hikâyene ekleyebilirsin.')
+  function shareImages() {
+    if (!images || !preview || !reviewed || blocked || changed || sharingRef.current) return
+    const files = images.files
+    if (!canShareFiles(files)) {
+      toast.message(files.length > 1
+        ? 'Bu tarayıcı görsel paylaşımını desteklemiyor. “Görselleri indir” ile PNG dosyalarını kaydedip Instagram hikâyene ekleyebilirsin.'
+        : FILE_SHARE_UNSUPPORTED_MESSAGE)
       return
     }
+
+    // navigator.share must run in the click handler. Waiting on a network request here
+    // can consume the transient user activation and make the share sheet fail.
+    sharingRef.current = true
     setBusy(true)
-    const result = await shareNatively({ files, title: 'ask' })
-    setBusy(false)
-    if (result === 'unsupported' || result === 'failed') {
-      downloadImages()
-      toast.message('Paylaşım menüsü kullanılamadı. Görsel indirildi; Instagram hikâyene ekleyebilirsin.')
-    }
+    void shareNatively({ files, title: 'ask' }).then((result) => {
+      sharingRef.current = false
+      if (!mountedRef.current) return
+      setBusy(false)
+      if (result === 'unsupported') {
+        toast.message(FILE_SHARE_UNSUPPORTED_MESSAGE)
+      } else if (result === 'failed') {
+        toast.error(FILE_SHARE_FAILED_MESSAGE)
+      }
+    })
   }
 
   const text = useMemo(() => (preview ? conversationShareText(preview) : ''), [preview])
@@ -371,7 +411,11 @@ export function ConversationShareDialog({ conversationId, open, onOpenChange }: 
                   type="checkbox"
                   className="mt-0.5 size-5 shrink-0 accent-[var(--brand)]"
                   checked={reviewed}
-                  onChange={(event) => setReviewed(event.target.checked)}
+                  onChange={(event) => {
+                    setReviewed(event.target.checked)
+                    reviewedVersion.current = event.target.checked ? preview.contentVersion : null
+                    if (event.target.checked) setChanged(false)
+                  }}
                 />
                 <span>Paylaşılacak soruyu ve cevabı kontrol ettim.</span>
               </label>
@@ -393,11 +437,11 @@ export function ConversationShareDialog({ conversationId, open, onOpenChange }: 
                 />
               ) : (
                 <div className="grid grid-cols-2 gap-2">
-                  <Button type="button" variant="brand" className="col-span-2" disabled={!reviewed || !images || busy} onClick={shareImages}>
+                  <Button type="button" variant="brand" className="col-span-2" disabled={!reviewed || !images || busy || changed} aria-busy={busy} onClick={shareImages}>
                     {busy ? <Loader2 className="animate-spin" /> : <InstagramIcon className="size-[18px]" />}
-                    Hikâyede paylaş
+                    {busy ? 'Paylaşım hazırlanıyor' : 'Instagram Hikâyemde Paylaş'}
                   </Button>
-                  <Button type="button" variant="outline" className="col-span-2" disabled={!reviewed || !images} onClick={download}>
+                  <Button type="button" variant="outline" className="col-span-2" disabled={!reviewed || !images || busy} onClick={download}>
                     <Download /> {total > 1 ? 'Görselleri indir' : 'Görseli indir'}
                   </Button>
                 </div>

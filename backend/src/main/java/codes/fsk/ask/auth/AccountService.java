@@ -6,6 +6,7 @@ import codes.fsk.ask.config.AppProperties;
 import codes.fsk.ask.profile.Profile;
 import codes.fsk.ask.profile.ProfileRepository;
 import codes.fsk.ask.profile.ProfileService;
+import codes.fsk.ask.profile.UsernamePolicy;
 import codes.fsk.ask.user.UserAccount;
 import codes.fsk.ask.user.UserRepository;
 import java.time.LocalDate;
@@ -54,14 +55,31 @@ public class AccountService {
     }
 
     @Transactional(readOnly = true)
-    public UserAccount authenticate(String email, String password) {
-        UserAccount user = users.findActiveByEmail(email).orElse(null);
+    public Optional<UserAccount> findByLoginIdentifier(String identifier) {
+        boolean prefixedUsername = identifier.startsWith("@") && identifier.indexOf('@', 1) < 0;
+        String candidate = prefixedUsername ? identifier.substring(1) : identifier;
+        boolean emailIdentifier = !prefixedUsername && candidate.contains("@");
+        if (emailIdentifier) {
+            return users.findActiveByEmail(candidate);
+        }
+        if (!UsernamePolicy.validFormat(candidate)) {
+            return Optional.empty();
+        }
+        String normalizedUsername = UsernamePolicy.normalize(candidate);
+        return profiles.findByUsernameNormalized(normalizedUsername)
+                .flatMap(profile -> users.findById(profile.getUserId()))
+                .filter(user -> !user.isDeleted());
+    }
+
+    @Transactional(readOnly = true)
+    public UserAccount authenticate(String identifier, String password) {
+        UserAccount user = findByLoginIdentifier(identifier).orElse(null);
         boolean passwordMissing = user == null || user.getPasswordHash() == null;
         String hash = passwordMissing ? dummyHash : user.getPasswordHash();
         boolean matches = passwordEncoder.matches(password, hash);
         boolean invalidCredentials = passwordMissing || !matches;
         if (invalidCredentials) {
-            throw ApiException.unauthorized("E-posta veya şifre hatalı.");
+            throw ApiException.unauthorized("E-posta, kullanıcı adı veya şifre hatalı.");
         }
         return user;
     }

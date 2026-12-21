@@ -221,7 +221,7 @@ describe('İlk kayıt karşılama ekranı', () => {
       return base(url, init)
     })(handler)
     renderApp('/giris')
-    await user.type(await screen.findByLabelText('E-posta'), 'ornek@example.com')
+    await user.type(await screen.findByLabelText('E-posta veya kullanıcı adı'), 'ornek@example.com')
     await user.type(screen.getByLabelText('Şifre'), 'guclu-sifre-1')
     await user.click(screen.getByRole('button', { name: 'Giriş yap' }))
     expect(await screen.findByRole('heading', { name: '@ornek_kullanici' })).toBeInTheDocument()
@@ -316,7 +316,7 @@ describe('Panel paylaşımı', () => {
     expect(localStorage.getItem('ask.story.theme')).toBe('OCEAN')
     expect(await within(dialog).findByAltText('Ocean temasında Instagram hikâye önizlemesi')).toBeInTheDocument()
     expect(within(dialog).getByText("Instagram'da nasıl paylaşırım?")).toBeInTheDocument()
-    expect(within(dialog).getByRole('button', { name: 'Hikâyede paylaş' })).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'Instagram Hikâyemde Paylaş' })).toBeInTheDocument()
     expect(within(dialog).getByRole('button', { name: 'Görseli indir' })).toBeInTheDocument()
   })
 

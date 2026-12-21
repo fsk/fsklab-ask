@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Check, Copy, Download, Link as LinkIcon, Loader2, Share2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
@@ -6,6 +6,7 @@ import type { ConversationView } from '@/lib/types'
 import { cn, copyText, displayHost } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { isShareCancellation } from './socialSharing'
 import {
   FORMATS,
   THEMES,
@@ -73,6 +74,8 @@ export function ShareDialog({
   const [blobs, setBlobs] = useState<Blob[]>([])
   const [rendering, setRendering] = useState(false)
   const [active, setActive] = useState(0)
+  const [sharing, setSharing] = useState(false)
+  const sharingRef = useRef(false)
 
   useEffect(() => {
     if (open) {
@@ -189,21 +192,29 @@ export function ShareDialog({
     toast.success(indexes.length > 1 ? `${indexes.length} görsel indirildi.` : 'Görsel indirildi.')
   }
 
-  async function shareFiles() {
+  function shareFiles() {
+    if (sharingRef.current || blobs.length === 0) return
     const files = blobs.map((blob, index) => new File([blob], fileName(index), { type: 'image/png' }))
     if (!canShareFiles(files)) {
-      download()
-      toast.message('Bu tarayıcı görsel paylaşımını desteklemiyor. Görsel indirildi; uygulamada paylaşabilirsin.')
+      toast.message(blobs.length > 1
+        ? 'Bu tarayıcı görsel paylaşımını desteklemiyor. “PNG indir” ile görselleri kaydedip uygulamada paylaşabilirsin.'
+        : 'Bu tarayıcı görsel paylaşımını desteklemiyor. “PNG indir” ile görseli kaydedip uygulamada paylaşabilirsin.')
       return
     }
-    try {
-      await navigator.share({ files, title: 'ask', text: shareText })
-      record('WEB_SHARE')
-    } catch (error) {
-      if (error instanceof DOMException && error.name === 'AbortError') return
-      download()
-      toast.message('Paylaşım tamamlanamadı. Görsel indirildi.')
-    }
+    sharingRef.current = true
+    setSharing(true)
+    void navigator.share({ files, title: 'ask', text: shareText })
+      .then(() => {
+        record('WEB_SHARE')
+      })
+      .catch((error: unknown) => {
+        if (isShareCancellation(error)) return
+        toast.error('Paylaşım tamamlanamadı. “PNG indir” ile görseli kaydedip uygulamada paylaşabilirsin.')
+      })
+      .finally(() => {
+        sharingRef.current = false
+        setSharing(false)
+      })
   }
 
   async function copy(value: string, channel: string, success: string) {
@@ -216,8 +227,6 @@ export function ShareDialog({
     }
   }
 
-  const filesForCheck = blobs.map((blob, index) => new File([blob], fileName(index), { type: 'image/png' }))
-  const fileSharingSupported = blobs.length > 0 && canShareFiles(filesForCheck)
   const formatInfo = FORMATS.find((item) => item.value === format)!
   const instagramLike = format === 'INSTAGRAM_STORY' || format === 'INSTAGRAM_POST' || format === 'THREADS' || format === 'WHATSAPP_STATUS'
   const noSelectedMessages = type === 'SELECTED_MESSAGES' && messages.length === 0
@@ -368,8 +377,8 @@ export function ShareDialog({
         </div>
 
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          <Button variant="brand" onClick={shareFiles} disabled={shareDisabled}>
-            <Share2 /> {fileSharingSupported ? 'Paylaş' : 'Paylaş / indir'}
+          <Button variant="brand" onClick={shareFiles} disabled={shareDisabled || sharing} aria-busy={sharing}>
+            {sharing ? <Loader2 className="animate-spin" /> : <Share2 />} {sharing ? 'Paylaşım hazırlanıyor' : 'Paylaş'}
           </Button>
           <Button variant="outline" onClick={() => download()} disabled={downloadDisabled}>
             <Download /> PNG indir
@@ -398,7 +407,7 @@ export function ShareDialog({
             ) : format === 'WHATSAPP_STATUS' ? (
               <p><strong className="text-foreground">WhatsApp Durum:</strong> Görseli indir ve WhatsApp'ta durum olarak paylaş. Destekleyen cihazlarda “Paylaş” düğmesi görseli doğrudan WhatsApp'a gönderebilir.</p>
             ) : (
-              <p><strong className="text-foreground">Instagram:</strong> Instagram, web sitelerinden doğrudan gönderi paylaşımına izin vermez. PNG dosyasını indir, Instagram uygulamasında {format === 'INSTAGRAM_STORY' ? 'hikâyene' : 'gönderine'} ekle. Profil bağlantısını hikâyene bağlantı çıkartması olarak ekleyebilirsin.</p>
+              <p><strong className="text-foreground">Instagram:</strong> Desteklenen cihazlarda “Paylaş” düğmesi görseli işletim sisteminin paylaşım menüsüne gönderir. Menüde Instagram’ı seçip görseli {format === 'INSTAGRAM_STORY' ? 'hikâyene' : 'gönderine'} ekleyebilirsin. Paylaşım menüsü açılmazsa “PNG indir” ile dosyayı kaydet. Profil bağlantısını hikâyene bağlantı çıkartması olarak ekleyebilirsin.</p>
             )}
           </div>
         )}

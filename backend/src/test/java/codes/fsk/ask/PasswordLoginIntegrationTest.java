@@ -89,6 +89,35 @@ class PasswordLoginIntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
+    void loginAcceptsUsernameOrEmail() throws Exception {
+        String email = email();
+        String username = username();
+        TestClient registered = client();
+        assertThat(registered.postRequest("/api/auth/register", Map.of("email", email, "username", username))
+                .getResponse().getStatus()).isEqualTo(201);
+        EmailTestSupport.verify(registered, jdbc, email, "dogru-sifre-1");
+
+        for (String identifier : new String[] {username, username.toUpperCase(), "@" + username, email, email.toUpperCase()}) {
+            TestClient login = client();
+            MvcResult success = login.postRequest("/api/auth/login", Map.of("email", identifier, "password", "dogru-sifre-1"));
+            assertThat(success.getResponse().getStatus()).as(identifier + ": " + success.getResponse().getContentAsString()).isEqualTo(200);
+            assertThat(login.json(success).get("authenticated").asBoolean()).isTrue();
+            assertThat(login.json(success).get("user").get("email").asText()).isEqualTo(email);
+            assertThat(login.json(success).get("profile").get("username").asText()).isEqualTo(username);
+        }
+
+        TestClient wrongPassword = client();
+        MvcResult wrong = wrongPassword.postRequest("/api/auth/login", Map.of("email", username, "password", "yanlis-sifre"));
+        assertThat(wrong.getResponse().getStatus()).isEqualTo(401);
+        assertThat(wrongPassword.json(wrong).get("message").asText()).isEqualTo("E-posta, kullanıcı adı veya şifre hatalı.");
+        assertThat(wrongPassword.json(wrongPassword.getRequest("/api/auth/me")).get("authenticated").asBoolean()).isFalse();
+
+        MvcResult unknown = client().postRequest("/api/auth/login", Map.of("email", username() + "x", "password", "dogru-sifre-1"));
+        assertThat(unknown.getResponse().getStatus()).isEqualTo(401);
+        assertThat(client().json(unknown).get("message").asText()).isEqualTo("E-posta, kullanıcı adı veya şifre hatalı.");
+    }
+
+    @Test
     void duplicateEmailAndInvalidUsernameAreRejected() throws Exception {
         String email = email();
         TestClient user = client();

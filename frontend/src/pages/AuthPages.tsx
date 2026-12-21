@@ -111,15 +111,15 @@ export function LoginPage() {
           <UsernameField value={username} onChange={setUsername} error={fields.username} />
         )}
         <div className="space-y-2">
-          <Label htmlFor="auth-email">E-posta</Label>
+          <Label htmlFor="auth-email">{registerMode ? 'E-posta' : 'E-posta veya kullanıcı adı'}</Label>
           <Input
             id="auth-email"
-            type="email"
+            type={registerMode ? 'email' : 'text'}
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             required
-            autoComplete="email"
-            inputMode="email"
+            autoComplete={registerMode ? 'email' : 'username'}
+            inputMode={registerMode ? 'email' : 'text'}
             enterKeyHint={registerMode ? 'go' : 'next'}
             autoCapitalize="none"
             spellCheck={false}
@@ -176,7 +176,9 @@ export function LoginPage() {
             <p>{error}</p>
             {verificationRequired && (
               <Link
-                to={`/eposta-dogrulama-bekleniyor?eposta=${encodeURIComponent(email.trim().toLowerCase())}`}
+                to={email.includes('@')
+                  ? `/eposta-dogrulama-bekleniyor?eposta=${encodeURIComponent(email.trim().toLowerCase())}`
+                  : '/eposta-dogrulama-bekleniyor'}
                 className="inline-block font-semibold underline underline-offset-4"
               >
                 Doğrulama e-postasını yeniden gönder
