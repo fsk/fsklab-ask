@@ -13,6 +13,9 @@ import codes.fsk.ask.storage.StorageService;
 import java.awt.image.BufferedImage;
 import javax.imageio.ImageIO;
 import codes.fsk.ask.sharing.OgImageRenderer.Line;
+import codes.fsk.ask.sharing.ProfileShareCardOptions.Selection;
+import codes.fsk.ask.user.UserAccount;
+import codes.fsk.ask.user.UserRepository;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -38,7 +41,9 @@ public class OpenGraphService {
     private final ConversationRepository conversations;
     private final MessageRepository messages;
     private final OgImageRenderer renderer;
+    private final ProfileShareCardService cards;
     private final StorageRegistry storage;
+    private final UserRepository users;
 
     public byte[] defaultImage() {
         String url = displayUrl(properties.baseUrl());
@@ -46,17 +51,20 @@ public class OpenGraphService {
     }
 
     public byte[] profileImage(String username) {
+        ProfileShareCardService.Card card = profileCard(username, null, null);
+        return card == null ? null : card.png();
+    }
+
+    public ProfileShareCardService.Card profileCard(String username, String theme, String title) {
         Profile profile = findProfile(username);
         if (profile == null) {
             return null;
         }
-        String prompt = profile.getQuestionPrompt();
-        String title = "@" + profile.getUsername();
-        String handle = profile.getDisplayName() + " · @" + profile.getUsername();
-        String profileAddress = properties.baseUrl() + "/" + profile.getUsername();
-        String url = displayUrl(profileAddress);
-        BufferedImage avatar = loadAvatar(profile);
-        return renderer.render(title, prompt, handle, url, List.of(), avatar);
+        return cards.card(profile, ProfileShareCardOptions.parse(theme, title));
+    }
+
+    public Profile publicProfile(String username) {
+        return findProfile(username);
     }
 
     private BufferedImage loadAvatar(Profile profile) {
@@ -97,13 +105,19 @@ public class OpenGraphService {
     }
 
     public String renderIndex(String path) {
+        return renderIndex(path, null, null);
+    }
+
+    public String renderIndex(String path, String theme, String title) {
         String html = loadIndex();
-        Meta meta = metaFor(path);
+        Meta meta = metaFor(path, theme, title);
         String robots = meta.indexable() ? "" : "<meta name=\"robots\" content=\"noindex\" />";
         String escapedTitle = escape(meta.title());
         String escapedDescription = escape(meta.description());
         String escapedUrl = escape(meta.url());
         String escapedImage = escape(meta.image());
+        String escapedAlt = escape(meta.imageAlt());
+        String escapedCanonical = escape(meta.canonical());
         String tags = """
                 <title>%s</title>
                 <meta name="description" content="%s" />
@@ -114,29 +128,36 @@ public class OpenGraphService {
                 <meta property="og:description" content="%s" />
                 <meta property="og:url" content="%s" />
                 <meta property="og:image" content="%s" />
+                <meta property="og:image:secure_url" content="%s" />
                 <meta property="og:image:width" content="1200" />
                 <meta property="og:image:height" content="630" />
+                <meta property="og:image:type" content="image/png" />
+                <meta property="og:image:alt" content="%s" />
                 <meta name="twitter:card" content="summary_large_image" />
                 <meta name="twitter:title" content="%s" />
                 <meta name="twitter:description" content="%s" />
                 <meta name="twitter:image" content="%s" />
+                <meta name="twitter:image:alt" content="%s" />
                 <link rel="canonical" href="%s" />
                 %s
                 """.formatted(
                 escapedTitle, escapedDescription, meta.type(),
-                escapedTitle, escapedDescription, escapedUrl, escapedImage,
-                escapedTitle, escapedDescription, escapedImage, escapedUrl,
+                escapedTitle, escapedDescription, escapedUrl, escapedImage, escapedImage,
+                escapedAlt,
+                escapedTitle, escapedDescription, escapedImage, escapedAlt, escapedCanonical,
                 robots);
 
         html = html.replaceAll("(?is)<title>.*?</title>", "");
-        html = html.replaceAll("(?is)<meta\\s+name=\"description\"[^>]*>", "");
-        return html.replace("</head>", tags + "</head>");
+        html = html.replaceAll("(?is)<meta\\s+(?:name|property)=\"(?:description|og:[^\"]+|twitter:[^\"]+)\"[^>]*>", "");
+        html = html.replaceAll("(?is)<link\\s+rel=\"canonical\"[^>]*>", "");
+        return html.replace("</head>", Matcher.quoteReplacement(tags + "</head>"));
     }
 
-    private record Meta(String title, String description, String url, String image, String type, boolean indexable) {}
+    private record Meta(String title, String description, String url, String image, String imageAlt, String canonical,
+                        String type, boolean indexable) {}
 
-    private Meta metaFor(String path) {
-        String base = properties.baseUrl();
+    private Meta metaFor(String path, String theme, String title) {
+        String base = cards.publicBase();
         Matcher conversationMatcher = CONVERSATION.matcher(path);
         if (conversationMatcher.matches()) {
             return conversationMeta(path, base, conversationMatcher);
@@ -148,13 +169,17 @@ public class OpenGraphService {
             String username = profileMatcher.group(1);
             Profile profile = findProfile(username);
             if (profile != null) {
+                Selection selection = ProfileShareCardOptions.parse(theme, title);
                 boolean biographyMissing = profile.getBiography() == null || profile.getBiography().isBlank();
                 String bio = biographyMissing ? profile.getQuestionPrompt() : profile.getBiography();
-                String title = profile.getDisplayName() + " (@" + profile.getUsername() + ") · Ask";
+                String metaTitle = selection.title().text() + " · @" + profile.getUsername();
                 String description = shorten(bio, 180) + " · Anonim mesaj gönder.";
-                String url = base + "/" + profile.getUsername();
-                String image = base + "/api/og/profiles/" + profile.getUsername() + ".png";
-                return new Meta(title, description, url, image, "profile", true);
+                String canonical = base + "/" + profile.getUsername();
+                boolean customized = theme != null || title != null;
+                String url = customized ? cards.shareUrl(profile, selection) : canonical;
+                String image = cards.imageUrl(profile, selection);
+                String alt = "@" + profile.getUsername() + " için ask.fsk.codes paylaşım kartı: " + selection.title().text();
+                return new Meta(metaTitle, description, url, image, alt, canonical, "profile", true);
             }
         }
 
@@ -165,7 +190,7 @@ public class OpenGraphService {
         String url = base + canonicalPath;
         String image = base + "/api/og/default.png";
         boolean indexable = !privateRoute;
-        return new Meta(DEFAULT_TITLE, DEFAULT_DESCRIPTION, url, image, "website", indexable);
+        return new Meta(DEFAULT_TITLE, DEFAULT_DESCRIPTION, url, image, DEFAULT_TITLE, url, "website", indexable);
     }
 
     private Meta conversationMeta(String path, String base, Matcher conversationMatcher) {
@@ -194,12 +219,12 @@ public class OpenGraphService {
                 String title = profile.getDisplayName() + " anonim bir mesajı yanıtladı · Ask";
                 String url = base + "/" + profile.getUsername() + "/c/" + id;
                 String image = base + "/api/og/conversations/" + id + ".png";
-                return new Meta(title, description, url, image, "article", true);
+                return new Meta(title, description, url, image, title, url, "article", true);
             }
         }
         String url = base + path;
         String image = base + "/api/og/default.png";
-        return new Meta(DEFAULT_TITLE, DEFAULT_DESCRIPTION, url, image, "website", false);
+        return new Meta(DEFAULT_TITLE, DEFAULT_DESCRIPTION, url, image, DEFAULT_TITLE, url, "website", false);
     }
 
     private UUID parseUuid(String value) {
@@ -218,7 +243,15 @@ public class OpenGraphService {
             return null;
         }
         String normalized = UsernamePolicy.normalize(username);
-        return profiles.findByUsernameNormalized(normalized).orElse(null);
+        Profile profile = profiles.findByUsernameNormalized(normalized).orElse(null);
+        if (profile == null) {
+            return null;
+        }
+        UserAccount user = users.findById(profile.getUserId()).orElse(null);
+        if (user == null || user.isDeleted()) {
+            return null;
+        }
+        return profile;
     }
 
     private String loadIndex() {

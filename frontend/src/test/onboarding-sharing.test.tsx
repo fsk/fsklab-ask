@@ -16,6 +16,7 @@ import {
   whatsappShareUrl,
   xShareUrl,
 } from '@/components/share/socialSharing'
+import { PROFILE_CARD_X_TEXT, profileCardXShareUrl } from '@/components/share/profileCardOptions'
 import {
   CUSTOM_TEXT_LIMIT,
   STORY_HEIGHT,
@@ -259,14 +260,23 @@ describe('Panel paylaşımı', () => {
     expect(within(dialog).getByRole('button', { name: 'Instagram Hikâyesi' })).toBeInTheDocument()
     expect(within(dialog).getAllByRole('button', { name: 'Bağlantıyı kopyala' })).toHaveLength(1)
 
+    const shareUrl = `${profileUrl}?theme=midnight&title=1`
     const x = within(dialog).getByRole('link', { name: "X'te paylaş" })
     const threads = within(dialog).getByRole('link', { name: "Threads'te paylaş" })
     const whatsapp = within(dialog).getByRole('link', { name: "WhatsApp'ta paylaş" })
-    expect(x).toHaveAttribute('href', xShareUrl(profileUrl))
-    expect(threads).toHaveAttribute('href', threadsShareUrl(profileUrl))
-    expect(whatsapp).toHaveAttribute('href', whatsappShareUrl(profileUrl))
-    expect(new URL(x.getAttribute('href')!).searchParams.get('text')).toBe(`${X_SHARE_TEXT}\n\n${profileUrl}`)
+    expect(x).toHaveAttribute('href', profileCardXShareUrl(shareUrl))
+    expect(threads).toHaveAttribute('href', threadsShareUrl(shareUrl))
+    expect(whatsapp).toHaveAttribute('href', whatsappShareUrl(shareUrl))
+    expect(new URL(x.getAttribute('href')!).searchParams.get('text')).toBe(PROFILE_CARD_X_TEXT)
+    expect(new URL(x.getAttribute('href')!).searchParams.get('url')).toBe(shareUrl)
     expect(screen.queryByRole('button', { name: 'Diğer' })).not.toBeInTheDocument()
+    expect(within(dialog).getByRole('radio', { name: 'Midnight' })).toHaveAttribute('aria-checked', 'true')
+    expect(within(dialog).getByRole('radio', { name: 'Bana anonim bir soru sor.' })).toHaveAttribute('aria-checked', 'true')
+    await user.click(within(dialog).getByRole('radio', { name: 'Aurora' }))
+    await user.click(within(dialog).getByRole('radio', { name: 'Hadi biraz sohbet edelim.' }))
+    const updated = `${profileUrl}?theme=aurora&title=7`
+    expect(within(dialog).getByRole('link', { name: "X'te paylaş" })).toHaveAttribute('href', profileCardXShareUrl(updated))
+    expect(JSON.parse(localStorage.getItem('ask.profile-card.ornek_kullanici')!)).toEqual({ theme: 'aurora', title: '7' })
   })
 
   it('bağlantı kopyalama başarılı olunca bildirir', async () => {
@@ -278,7 +288,7 @@ describe('Panel paylaşımı', () => {
     await user.click((await screen.findAllByRole('button', { name: 'Bağlantımı paylaş' }))[0])
     const section = await screen.findByRole('dialog', { name: 'Bağlantımı paylaş' })
     await user.click(within(section).getByRole('button', { name: 'Bağlantıyı kopyala' }))
-    expect(writeText).toHaveBeenCalledWith(profileUrl)
+    expect(writeText).toHaveBeenCalledWith(`${profileUrl}?theme=midnight&title=1`)
     expect(await within(section).findByRole('button', { name: 'Kopyalandı' })).toBeInTheDocument()
   })
 
@@ -291,7 +301,7 @@ describe('Panel paylaşımı', () => {
     await user.click((await screen.findAllByRole('button', { name: 'Bağlantımı paylaş' }))[0])
     const section = await screen.findByRole('dialog', { name: 'Bağlantımı paylaş' })
     await user.click(within(section).getByRole('button', { name: 'Bağlantıyı kopyala' }))
-    expect(await within(section).findByLabelText('Elle kopyalanacak profil bağlantısı')).toHaveValue(profileUrl)
+    expect(await within(section).findByLabelText('Elle kopyalanacak profil bağlantısı')).toHaveValue(`${profileUrl}?theme=midnight&title=1`)
   })
 
   it('Instagram hikâye oluşturucusunda tema ve hazır metin seçilir', async () => {

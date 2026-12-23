@@ -15,6 +15,7 @@ const ProfileShareDialog = lazy(() => import('@/components/share/ProfileSharing'
 export function WelcomePage() {
   const { data: me, isLoading } = useMe()
   const [storyOpen, setStoryOpen] = useState(false)
+  const [cardOpen, setCardOpen] = useState(false)
   const [copied, setCopied] = useState(false)
   const [copyFailed, setCopyFailed] = useState(false)
   const profile = me?.profile
@@ -93,6 +94,18 @@ export function WelcomePage() {
       </header>
 
       <SocialShareActions profile={sharingProfile} onInstagram={() => setStoryOpen(true)} hideCopy />
+
+      <div className="flex justify-center">
+        <Button type="button" variant="outline" size="lg" className="w-full sm:w-auto" onClick={() => setCardOpen(true)}>
+          Paylaşım kartı oluştur
+        </Button>
+      </div>
+
+      {cardOpen && (
+        <Suspense fallback={null}>
+          <ProfileShareDialog open={cardOpen} onOpenChange={setCardOpen} profile={sharingProfile} />
+        </Suspense>
+      )}
 
       <div className="flex justify-center">
         <Button variant="outline" size="lg" className="w-full sm:w-auto" asChild>

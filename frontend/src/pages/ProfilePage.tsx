@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { motion } from 'framer-motion'
@@ -13,6 +13,8 @@ import { Skeleton } from '@/components/ui/form'
 import { AnonymousComposer } from '@/components/conversation/Composer'
 import { ConversationMeta, ConversationThread } from '@/components/conversation/Thread'
 import { ShareDialog } from '@/components/share/ShareDialog'
+
+const ProfileShareDialog = lazy(() => import('@/components/share/ProfileSharing').then((module) => ({ default: module.ProfileShareDialog })))
 
 const filters = [
   { value: 'ALL', label: 'Tümü' },
@@ -72,6 +74,7 @@ export function ProfilePage() {
   const queryClient = useQueryClient()
   const [filter, setFilter] = useState('ALL')
   const [shareOpen, setShareOpen] = useState(false)
+  const [legacyShareOpen, setLegacyShareOpen] = useState(false)
   const [shareConversation, setShareConversation] = useState<ConversationView | null>(null)
   const [submitted, setSubmitted] = useState<SubmissionResult | null>(null)
 
@@ -277,9 +280,30 @@ export function ProfilePage() {
         )}
       </section>
 
+      {shareOpen && !shareConversation && (
+        <Suspense fallback={null}>
+          <ProfileShareDialog
+            open={shareOpen}
+            onOpenChange={setShareOpen}
+            profile={{
+              username: profile.username,
+              displayName: profile.displayName,
+              profileUrl: profile.profileUrl,
+              avatarUrl: profile.avatarUrl,
+            }}
+            onMoreFormats={() => {
+              setShareOpen(false)
+              setLegacyShareOpen(true)
+            }}
+          />
+        </Suspense>
+      )}
       <ShareDialog
-        open={shareOpen}
-        onOpenChange={setShareOpen}
+        open={legacyShareOpen || (shareOpen && shareConversation !== null)}
+        onOpenChange={(open) => {
+          setLegacyShareOpen(open)
+          if (!open) setShareOpen(false)
+        }}
         target={{
           username: profile.username,
           displayName: profile.displayName,

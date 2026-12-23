@@ -24,7 +24,7 @@ public class SpaController {
     }, produces = MediaType.TEXT_HTML_VALUE)
     public ResponseEntity<String> spa(HttpServletRequest request) {
         String path = request.getRequestURI();
-        String html = openGraph.renderIndex(path);
+        String html = openGraph.renderIndex(path, request.getParameter("theme"), request.getParameter("title"));
         return ResponseEntity.ok()
                 .contentType(HTML)
                 .cacheControl(CacheControl.noCache())

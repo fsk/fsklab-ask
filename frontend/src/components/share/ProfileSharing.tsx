@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input, Label } from '@/components/ui/form'
 import { ExpandableStoryPreview } from './StoryPreview'
 import { UserAvatar } from '@/components/common/Avatar'
+import { ProfileShareCard } from './ProfileShareCard'
 import { cn, copyText, displayHost } from '@/lib/utils'
 import {
   FILE_SHARE_FAILED_MESSAGE,
@@ -548,11 +549,12 @@ export function StoryDialog({ open, onOpenChange, profile }: {
 }
 
 /** Profil paylaşımı: mobilde alttan açılan panel, masaüstünde iletişim kutusu. Instagram seçilince aynı pencere hikâye düzenleyicisine geçer. */
-export function ProfileShareDialog({ open, onOpenChange, profile, initialView = 'options' }: {
+export function ProfileShareDialog({ open, onOpenChange, profile, initialView = 'options', onMoreFormats }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   profile: SharingProfile
   initialView?: 'options' | 'story'
+  onMoreFormats?: () => void
 }) {
   const [view, setView] = useState<'options' | 'story'>(initialView)
 
@@ -562,7 +564,7 @@ export function ProfileShareDialog({ open, onOpenChange, profile, initialView = 
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className={cn(view === 'story' && 'sm:max-w-4xl')}>
+      <DialogContent className={view === 'story' ? 'sm:max-w-4xl' : 'sm:max-w-xl'}>
         <DialogHeader>
           <div className="flex items-center gap-2">
             {view === 'story' && initialView === 'options' && (
@@ -579,10 +581,7 @@ export function ProfileShareDialog({ open, onOpenChange, profile, initialView = 
           </DialogDescription>
         </DialogHeader>
         {open && view === 'options' && (
-          <div className="space-y-4">
-            <ProfileLinkCard profile={profile} />
-            <SocialShareActions profile={profile} onInstagram={() => setView('story')} />
-          </div>
+          <ProfileShareCard profile={profile} onInstagram={() => setView('story')} onMoreFormats={onMoreFormats} />
         )}
         {open && view === 'story' && <StoryGenerator profile={profile} />}
       </DialogContent>

@@ -3,5 +3,6 @@ Disallow: /panel
 Disallow: /gelen-kutum
 Disallow: /moderasyon
 Disallow: /baslangic
+Allow: /api/og/
 Disallow: /api/
 Allow: /
