@@ -92,6 +92,9 @@ beforeEach(() => {
   Object.defineProperty(navigator, 'share', { configurable: true, value: undefined })
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input)
+    if (url.startsWith(`/api/og/conversations/${conversationId}.png`)) {
+      return new Response(new Uint8Array([137, 80, 78, 71]), { status: 200, headers: { 'content-type': 'image/png' } })
+    }
     if (url === `/api/owner/conversations/${conversationId}/share-preview`) {
       previewCalls++
       return jsonResponse(previewResponse.body, previewResponse.status)
@@ -128,10 +131,12 @@ describe('Soru ve cevap paylaşımı', () => {
     await user.click(within(dialog).getByRole('checkbox', { name: 'Paylaşılacak soruyu ve cevabı kontrol ettim.' }))
     expect(within(dialog).getByRole('button', { name: 'Instagram Hikâyesi' })).toBeEnabled()
     expect(x).not.toHaveAttribute('aria-disabled')
-    const shared = new URL(x.getAttribute('href')!).searchParams.get('text')!
-    expect(shared).toContain(conversationUrl)
-    expect(shared).toContain(preview.question)
-    expect(shared).not.toContain('localhost')
+    const intent = new URL(x.getAttribute('href')!)
+    expect(intent.searchParams.get('text')).toBe('Anonim bir soruyu cevapladım. 👀')
+    expect(intent.searchParams.get('url')).toBe(`${conversationUrl}?theme=midnight`)
+    expect(intent.searchParams.get('text')).not.toContain(preview.question)
+    expect(intent.searchParams.get('url')).not.toContain('localhost')
+    expect(await within(dialog).findByAltText(/soru ve cevap paylaşım kartı/)).toBeInTheDocument()
     expect(within(dialog).getByRole('link', { name: "Threads'te paylaş" }).getAttribute('href')).toContain('threads.net/intent/post')
     expect(within(dialog).getByRole('link', { name: "WhatsApp'ta paylaş" }).getAttribute('href')).toContain('wa.me/')
     expect(within(dialog).getByRole('button', { name: 'Görseli indir' })).toBeEnabled()
@@ -167,7 +172,7 @@ describe('Soru ve cevap paylaşımı', () => {
     renderDialog()
     const dialog = await screen.findByRole('dialog', { name: 'Soru ve cevabı paylaş' })
     await user.click(await within(dialog).findByRole('checkbox'))
-    await waitFor(() => expect(within(dialog).getByAltText(/soru ve cevap hikâyesi önizlemesi/)).toBeInTheDocument())
+    await waitFor(() => expect(within(dialog).getByAltText(/soru ve cevap paylaşım kartı/)).toBeInTheDocument())
     const callsBefore = previewCalls
     previewResponse = { status: 409, body: { code: 'SHARE_UNAVAILABLE', message: 'Bu konuşma artık paylaşıma uygun değil.' } }
     await user.click(within(dialog).getByRole('link', { name: "X'te paylaş" }))
@@ -276,7 +281,7 @@ describe('Soru ve cevap hikâye görseli', () => {
 
   it('geçici önizleme adreslerini pencere kapanınca serbest bırakır', async () => {
     const view = renderDialog()
-    await screen.findByAltText(/soru ve cevap hikâyesi önizlemesi/)
+    await screen.findByAltText(/soru ve cevap paylaşım kartı/)
     view.unmount()
     expect(URL.revokeObjectURL).toHaveBeenCalled()
   })

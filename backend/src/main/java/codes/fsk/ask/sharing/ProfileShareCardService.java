@@ -99,6 +99,60 @@ public class ProfileShareCardService {
         }
     }
 
+    public String conversationFingerprint(Profile profile, String conversationId, String question, String answer, String revision) {
+        String raw = ProfileShareCardOptions.DESIGN_VERSION
+                + "|conversation|" + conversationId
+                + "|" + fingerprint(profile)
+                + "|" + question
+                + "|" + answer
+                + "|" + revision;
+        return CryptoUtils.sha256(raw).substring(0, 16);
+    }
+
+    public String conversationEtag(Profile profile, String conversationId, String question, String answer, String revision,
+                                   ProfileShareCardOptions.Theme theme) {
+        return "\"" + conversationFingerprint(profile, conversationId, question, answer, revision) + "-" + theme.id() + "\"";
+    }
+
+    public Card conversationCard(Profile profile, String conversationId, String question, String answer, String revision,
+                                 ProfileShareCardOptions.Theme theme) {
+        String key = conversationEtag(profile, conversationId, question, answer, revision, theme);
+        synchronized (cache) {
+            byte[] cached = cache.get(key);
+            if (cached != null) {
+                return new Card(cached, key);
+            }
+        }
+        boolean acquired = false;
+        try {
+            acquired = renders.tryAcquire(8, TimeUnit.SECONDS);
+            if (!acquired) {
+                throw new IllegalStateException("Paylaşım kartı şu anda oluşturulamadı.");
+            }
+            synchronized (cache) {
+                byte[] cached = cache.get(key);
+                if (cached != null) {
+                    return new Card(cached, key);
+                }
+            }
+            BufferedImage avatar = loadAvatar(profile);
+            String address = publicBase() + "/" + profile.getUsername() + "/c/" + conversationId;
+            byte[] png = renderer.renderConversation(profile.getUsername(), profile.getDisplayName(), address,
+                    question, answer, avatar, theme);
+            synchronized (cache) {
+                cache.put(key, png);
+            }
+            return new Card(png, key);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Paylaşım kartı oluşturulamadı.", ex);
+        } finally {
+            if (acquired) {
+                renders.release();
+            }
+        }
+    }
+
     public String publicBase() {
         String base = properties.baseUrl();
         if (base.startsWith("http://") && !base.contains("localhost") && !base.contains("127.0.0.1")) {

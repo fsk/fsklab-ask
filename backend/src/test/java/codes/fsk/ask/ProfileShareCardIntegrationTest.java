@@ -188,6 +188,44 @@ class ProfileShareCardIntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
+    void publishedConversationHasDynamicMetadataAndPublicImage() throws Exception {
+        String username = unique("conv");
+        TestClient owner = owner(username, "Cevaplayan");
+        assertThat(owner.putRequest("/api/owner/settings", Map.of("visibilityMode", "AUTOMATIC_PUBLICATION"))
+                .getResponse().getStatus()).isEqualTo(200);
+        TestClient anonymous = client();
+        MvcResult submitted = anonymous.postRequest("/api/public/profiles/" + username + "/conversations", Map.of(
+                "category", "SORU", "content", "Gizli soru içeriği", "acknowledgedPublic", true));
+        String id = anonymous.json(submitted).get("conversationId").asText();
+        assertThat(owner.postRequest("/api/conversations/" + id + "/replies", Map.of("content", "Açık cevap")).getResponse().getStatus())
+                .isBetween(200, 299);
+
+        String html = client().getRequest("/" + username + "/c/" + id + "?theme=minimal")
+                .getResponse().getContentAsString(StandardCharsets.UTF_8);
+        assertThat(html).contains("name=\"twitter:card\" content=\"summary_large_image\"");
+        assertThat(html).contains("property=\"og:title\"");
+        assertThat(html).contains("property=\"og:description\"");
+        assertThat(html).contains("property=\"og:url\"");
+        assertThat(html).contains("name=\"twitter:image\"");
+        assertThat(html).contains("/api/og/conversations/" + id + ".png?theme=minimal");
+        assertThat(html).contains("Anonim bir soruyu cevapladım.");
+
+        MvcResult image = client().getRequest("/api/og/conversations/" + id + ".png?theme=aurora");
+        png(image);
+        String etag = image.getResponse().getHeader("ETag");
+        MvcResult cached = client().perform(get("/api/og/conversations/" + id + ".png?theme=aurora")
+                .header("If-None-Match", etag), null);
+        assertThat(cached.getResponse().getStatus()).isEqualTo(304);
+
+        assertThat(owner.postRequest("/api/owner/conversations/" + id + "/hide", Map.of()).getResponse().getStatus()).isEqualTo(200);
+        assertThat(client().getRequest("/api/og/conversations/" + id + ".png?theme=aurora").getResponse().getStatus()).isEqualTo(404);
+        String hidden = client().getRequest("/" + username + "/c/" + id + "?theme=aurora")
+                .getResponse().getContentAsString(StandardCharsets.UTF_8);
+        assertThat(hidden).doesNotContain("Gizli soru içeriği");
+        assertThat(hidden).doesNotContain("/api/og/conversations/" + id);
+    }
+
+    @Test
     void longUsernameCardRenders() throws Exception {
         String username = ("uzun" + SEQ.incrementAndGet() + "abcdefghijklmnopqrstuvwxyz").substring(0, 30);
         owner(username, "Uzun Kullanıcı");

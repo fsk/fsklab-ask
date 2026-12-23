@@ -10,6 +10,7 @@ import {
   profileCardShareUrl,
   profileCardXShareUrl,
 } from '@/components/share/profileCardOptions'
+import { conversationCardFileName, conversationCardShareUrl, conversationCardXShareUrl } from '@/components/share/conversationCardOptions'
 
 const profile = {
   username: 'ornek_kullanici',
@@ -31,6 +32,17 @@ beforeEach(() => {
     }
     return new Response(JSON.stringify({}), { status: 404, headers: { 'content-type': 'application/json' } })
   }))
+})
+
+describe('Soru cevap paylaşım bağlantısı', () => {
+  it('tweet metnini soru ve cevaptan ayırır', () => {
+    const conversation = 'https://ask.fsk.codes/furkan/c/5c1f0b7e-1111-4222-8333-444455556666'
+    const share = conversationCardShareUrl(conversation, 'aurora')
+    const intent = new URL(conversationCardXShareUrl(share, true))
+    expect(intent.searchParams.get('text')).toBe('Anonim bir soruyu cevapladım. 👀')
+    expect(intent.searchParams.get('url')).toBe(`${conversation}?theme=aurora`)
+    expect(conversationCardFileName('furkan', 'aurora')).toBe('ask-furkan-soru-cevap-aurora.png')
+  })
 })
 
 describe('Profil paylaşım kartı', () => {

@@ -74,12 +74,36 @@ public class OpenGraphController {
     }
 
     @GetMapping("/api/og/conversations/{id}.png")
-    public ResponseEntity<byte[]> conversationImage(@PathVariable UUID id) {
-        byte[] png = openGraphService.conversationImage(id);
-        if (png == null) {
-            return ResponseEntity.notFound().build();
+    public ResponseEntity<byte[]> conversationImage(
+            @PathVariable UUID id,
+            @RequestParam(required = false) String theme,
+            @RequestHeader(name = HttpHeaders.IF_NONE_MATCH, required = false) String ifNoneMatch) {
+        ProfileShareCardService.Card card;
+        try {
+            card = openGraphService.conversationCard(id, theme);
+        } catch (IllegalStateException ex) {
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                    .cacheControl(CacheControl.noStore())
+                    .build();
         }
-        return png(png);
+        if (card == null) {
+            return ResponseEntity.notFound().cacheControl(CacheControl.noStore()).build();
+        }
+        CacheControl cache = CacheControl.maxAge(5, TimeUnit.MINUTES).cachePublic();
+        if (ifNoneMatch != null && matches(ifNoneMatch, card.etag())) {
+            return ResponseEntity.status(HttpStatus.NOT_MODIFIED)
+                    .eTag(card.etag())
+                    .cacheControl(cache)
+                    .header("X-Content-Type-Options", "nosniff")
+                    .build();
+        }
+        return ResponseEntity.ok()
+                .contentType(MediaType.IMAGE_PNG)
+                .eTag(card.etag())
+                .cacheControl(cache)
+                .header("X-Content-Type-Options", "nosniff")
+                .header(HttpHeaders.CONTENT_DISPOSITION, "inline")
+                .body(card.png());
     }
 
     private ResponseEntity<byte[]> png(byte[] bytes) {

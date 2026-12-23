@@ -8,6 +8,9 @@ import { Skeleton } from '@/components/ui/form'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { InstagramIcon } from './BrandIcons'
 import { SocialShareActions, ThemeSelector } from './ProfileSharing'
+import { ConversationShareCard } from './ConversationShareCard'
+import { CONVERSATION_X_TEXT, conversationCardShareUrl, conversationCardXShareUrl } from './conversationCardOptions'
+import { readProfileCardPreference, writeProfileCardPreference, type ProfileCardTheme } from './profileCardOptions'
 import { ExpandableStoryPreview } from './StoryPreview'
 import {
   FILE_SHARE_FAILED_MESSAGE,
@@ -287,11 +290,24 @@ export function ConversationShareDialog({ conversationId, open, onOpenChange }: 
   }
 
   const text = useMemo(() => (preview ? conversationShareText(preview) : ''), [preview])
+  const [cardTheme, setCardTheme] = useState<ProfileCardTheme>('midnight')
+  useEffect(() => {
+    if (!open || !preview) return
+    setCardTheme(readProfileCardPreference(preview.username).theme)
+  }, [open, preview?.username])
+  const cardUrl = preview ? conversationCardShareUrl(preview.conversationUrl, cardTheme) : ''
   const urlBuilders = useMemo(() => ({
-    x: (url: string) => intentUrl('https://x.com/intent/post?text=', text, url),
+    x: (url: string) => conversationCardXShareUrl(url, true),
     threads: (url: string) => intentUrl('https://www.threads.net/intent/post?text=', text, url),
     whatsapp: (url: string) => intentUrl('https://wa.me/?text=', text, url),
   }), [text])
+
+  function chooseCardTheme(next: ProfileCardTheme) {
+    setCardTheme(next)
+    if (!preview) return
+    const stored = readProfileCardPreference(preview.username)
+    writeProfileCardPreference(preview.username, next, stored.title)
+  }
 
   const total = images?.urls.length ?? 0
   const themeLabel = STORY_THEMES.find((item) => item.value === theme)?.label
@@ -333,7 +349,83 @@ export function ConversationShareDialog({ conversationId, open, onOpenChange }: 
           </div>
         )}
 
-        {!blocked && preview && (
+        {!blocked && preview && view === 'options' && (
+          <div className="min-w-0 space-y-3">
+            {changed && (
+              <p role="status" className="rounded-2xl bg-amber-500/10 px-4 py-3 text-sm">
+                Konuşmanın içeriği değişti. Paylaşmadan önce güncel içeriği kontrol et.
+              </p>
+            )}
+            <ConversationShareCard
+              conversationId={conversationId}
+              username={preview.username}
+              theme={cardTheme}
+              onThemeChange={chooseCardTheme}
+              version={preview.contentVersion}
+              disabled={!reviewed}
+              beforeExport={revalidate}
+            />
+            <details className="group rounded-2xl bg-secondary/60 text-sm" open={reviewOpen}>
+              <summary
+                className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 font-semibold [&::-webkit-details-marker]:hidden"
+                onClick={(event) => {
+                  event.preventDefault()
+                  setReviewOpen((value) => !value)
+                }}
+              >
+                Paylaşılacak soru ve cevap
+                <ChevronRight className="size-4 shrink-0 transition-transform group-open:rotate-90" aria-hidden />
+              </summary>
+              <div className="space-y-2 px-3 pb-3" aria-label="Paylaşılacak içerik">
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-muted-foreground">Anonim sordu</p>
+                  <p className="mt-1 whitespace-pre-wrap break-words font-medium">{preview.question}</p>
+                </div>
+                <div className="min-w-0 border-l-2 border-brand pl-3">
+                  <p className="break-all text-xs font-semibold text-muted-foreground">@{preview.username} cevapladı</p>
+                  <p className="mt-1 whitespace-pre-wrap break-words">{preview.answer}</p>
+                </div>
+              </div>
+            </details>
+            <p className="text-xs text-muted-foreground">
+              Paylaşılan metinlerde kişisel veya hassas bilgi bulunmadığından emin ol.
+            </p>
+            <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-2xl border border-border px-4 py-3 text-sm">
+              <input
+                type="checkbox"
+                className="mt-0.5 size-5 shrink-0 accent-[var(--brand)]"
+                checked={reviewed}
+                onChange={(event) => {
+                  setReviewed(event.target.checked)
+                  reviewedVersion.current = event.target.checked ? preview.contentVersion : null
+                  if (event.target.checked) setChanged(false)
+                }}
+              />
+              <span>Paylaşılacak soruyu ve cevabı kontrol ettim.</span>
+            </label>
+            <SocialShareActions
+              profile={{
+                username: preview.username,
+                displayName: preview.displayName,
+                profileUrl: preview.profileUrl,
+                avatarUrl: preview.avatarUrl,
+              }}
+              shareUrl={cardUrl}
+              shareText={CONVERSATION_X_TEXT}
+              urlBuilders={urlBuilders}
+              disabled={!reviewed}
+              onInstagram={() => setView('story')}
+              onExternalShare={openExternal}
+            />
+            {!reviewed && (
+              <p className="flex items-center justify-center gap-1.5 text-center text-xs text-muted-foreground">
+                <Share2 className="size-3.5" aria-hidden /> Paylaşım seçenekleri, içeriği kontrol ettiğini onayladığında açılır.
+              </p>
+            )}
+          </div>
+        )}
+
+        {!blocked && preview && view === 'story' && (
           <div className="conversation-share-layout grid min-w-0 gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,300px)] lg:items-start lg:gap-6">
             <div className="conversation-share-preview order-1 flex min-w-0 flex-col items-center gap-2 lg:order-none lg:col-start-2 lg:row-start-1 lg:sticky lg:top-0">
               <ExpandableStoryPreview
@@ -422,38 +514,15 @@ export function ConversationShareDialog({ conversationId, open, onOpenChange }: 
                 <span>Paylaşılacak soruyu ve cevabı kontrol ettim.</span>
               </label>
 
-              {view === 'options' ? (
-                <SocialShareActions
-                  profile={{
-                    username: preview.username,
-                    displayName: preview.displayName,
-                    profileUrl: preview.profileUrl,
-                    avatarUrl: preview.avatarUrl,
-                  }}
-                  shareUrl={preview.conversationUrl}
-                  shareText={text}
-                  urlBuilders={urlBuilders}
-                  disabled={!reviewed}
-                  onInstagram={() => setView('story')}
-                  onExternalShare={openExternal}
-                />
-              ) : (
-                <div className="grid grid-cols-2 gap-2">
-                  <Button type="button" variant="brand" className="col-span-2" disabled={!reviewed || !images || busy || changed} aria-busy={busy} onClick={shareImages}>
-                    {busy ? <Loader2 className="animate-spin" /> : <InstagramIcon className="size-[18px]" />}
-                    {busy ? 'Paylaşım hazırlanıyor' : 'Instagram Hikâyemde Paylaş'}
-                  </Button>
-                  <Button type="button" variant="outline" className="col-span-2" disabled={!reviewed || !images || busy} onClick={download}>
-                    <Download /> {total > 1 ? 'Görselleri indir' : 'Görseli indir'}
-                  </Button>
-                </div>
-              )}
-
-              {view === 'options' && (
-                <Button type="button" variant="outline" className="w-full" disabled={!reviewed || !images} onClick={download}>
+              <div className="grid grid-cols-2 gap-2">
+                <Button type="button" variant="brand" className="col-span-2" disabled={!reviewed || !images || busy || changed} aria-busy={busy} onClick={shareImages}>
+                  {busy ? <Loader2 className="animate-spin" /> : <InstagramIcon className="size-[18px]" />}
+                  {busy ? 'Paylaşım hazırlanıyor' : 'Instagram Hikâyemde Paylaş'}
+                </Button>
+                <Button type="button" variant="outline" className="col-span-2" disabled={!reviewed || !images || busy} onClick={download}>
                   <Download /> {total > 1 ? 'Görselleri indir' : 'Görseli indir'}
                 </Button>
-              )}
+              </div>
               {!reviewed && (
                 <p className="flex items-center justify-center gap-1.5 text-center text-xs text-muted-foreground">
                   <Share2 className="size-3.5" aria-hidden /> Paylaşım seçenekleri, içeriği kontrol ettiğini onayladığında açılır.

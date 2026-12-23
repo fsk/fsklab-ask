@@ -1,6 +1,7 @@
 package codes.fsk.ask.sharing;
 
 import codes.fsk.ask.sharing.ProfileShareCardOptions.Selection;
+import codes.fsk.ask.sharing.ProfileShareCardOptions.Theme;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Font;
@@ -43,6 +44,250 @@ public class ProfileShareCardRenderer {
         sansRegular = load("/fonts/NotoSans-R.ttf", Font.SANS_SERIF);
         sansBold = load("/fonts/NotoSans-B.ttf", Font.SANS_SERIF);
         serifBold = load("/fonts/NotoSerif-B.ttf", Font.SERIF);
+    }
+
+    public byte[] renderConversation(String username, String displayName, String conversationUrl, String question,
+                                       String answer, BufferedImage avatar, Theme theme) {
+        BufferedImage canvas = new BufferedImage(WIDTH * SCALE, HEIGHT * SCALE, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = canvas.createGraphics();
+        try {
+            g.scale(SCALE, SCALE);
+            hints(g);
+            String handle = "@" + username;
+            switch (theme) {
+                case AURORA -> conversationAurora(g, handle, displayName, conversationUrl, question, answer, avatar);
+                case MINIMAL -> conversationMinimal(g, handle, displayName, conversationUrl, question, answer, avatar);
+                case MIDNIGHT -> conversationMidnight(g, handle, displayName, conversationUrl, question, answer, avatar);
+            }
+        } finally {
+            g.dispose();
+        }
+        return encode(canvas);
+    }
+
+    private void hints(Graphics2D g) {
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        g.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_ON);
+        g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+        g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
+    }
+
+    private byte[] encode(BufferedImage canvas) {
+        BufferedImage output = new BufferedImage(WIDTH, HEIGHT, BufferedImage.TYPE_INT_RGB);
+        Graphics2D down = output.createGraphics();
+        try {
+            down.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+            down.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+            down.drawImage(canvas, 0, 0, WIDTH, HEIGHT, null);
+        } finally {
+            down.dispose();
+        }
+        try {
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            ImageIO.write(output, "png", bytes);
+            return bytes.toByteArray();
+        } catch (IOException e) {
+            throw new IllegalStateException("Paylaşım kartı oluşturulamadı", e);
+        }
+    }
+
+    private void conversationMidnight(Graphics2D g, String handle, String displayName, String address, String question,
+                                      String answer, BufferedImage avatar) {
+        g.setPaint(new LinearGradientPaint(0, 0, WIDTH, HEIGHT,
+                new float[] {0f, 0.55f, 1f},
+                new Color[] {new Color(0x0B0B0E), new Color(0x141318), new Color(0x1C1A22)}));
+        g.fillRect(0, 0, WIDTH, HEIGHT);
+        glow(g, 1080, 40, 480, new Color(139, 92, 246, 88));
+        glow(g, 60, 640, 380, new Color(91, 61, 180, 40));
+        g.setColor(new Color(255, 255, 255, 18));
+        g.fillRect(0, 0, 8, HEIGHT);
+        g.setFont(serifBold.deriveFont(300f));
+        g.setColor(new Color(196, 181, 253, 16));
+        g.drawString("?", 980, 560);
+
+        drawLogo(g, 64, 40, 46);
+        g.setFont(sansBold.deriveFont(24f));
+        g.setColor(Color.WHITE);
+        g.drawString("ask", 124, 72);
+        g.setFont(sansRegular.deriveFont(20f));
+        g.setColor(new Color(0xA8A3B3));
+        drawRight(g, "ask.fsk.codes", 1136, 70);
+
+        conversationBody(g, handle, displayName, address, question, answer, avatar,
+                new Color(0x1D1B24), new Color(255, 255, 255, 28), new Color(0xC4B5FD),
+                Color.WHITE, new Color(0xE7E2F0), new Color(0xA8A3B3),
+                new Color(0x2A2633), Color.WHITE, new Color(167, 139, 250, 150),
+                Color.WHITE, new Color(0xD9D3E6));
+    }
+
+    private void conversationAurora(Graphics2D g, String handle, String displayName, String address, String question,
+                                    String answer, BufferedImage avatar) {
+        g.setPaint(new LinearGradientPaint(0, 0, WIDTH, HEIGHT,
+                new float[] {0f, 0.48f, 1f},
+                new Color[] {new Color(0x0B1433), new Color(0x24164F), new Color(0x3A1D68)}));
+        g.fillRect(0, 0, WIDTH, HEIGHT);
+        glow(g, 1040, 120, 420, new Color(124, 92, 255, 110));
+        glow(g, 140, 60, 340, new Color(56, 189, 248, 52));
+        glow(g, 700, 640, 400, new Color(192, 132, 252, 64));
+        decorativeQuestion(g, 1040, 210, 180, new Color(255, 255, 255, 18), -10);
+        decorativeQuestion(g, 1080, 600, 140, new Color(196, 181, 253, 22), 12);
+
+        drawLogo(g, 64, 40, 46);
+        g.setFont(sansBold.deriveFont(24f));
+        g.setColor(Color.WHITE);
+        g.drawString("ask", 124, 72);
+        g.setFont(sansRegular.deriveFont(20f));
+        g.setColor(new Color(0xD8D0F0));
+        drawRight(g, "ask.fsk.codes", 1136, 70);
+
+        conversationBody(g, handle, displayName, address, question, answer, avatar,
+                new Color(255, 255, 255, 22), new Color(255, 255, 255, 40), new Color(0xDDD6FE),
+                Color.WHITE, new Color(0xF3EEFF), new Color(0xCFC6EA),
+                new Color(0x3B2A72), Color.WHITE, new Color(255, 255, 255, 90),
+                Color.WHITE, new Color(0xE4DCF8));
+    }
+
+    private void conversationMinimal(Graphics2D g, String handle, String displayName, String address, String question,
+                                     String answer, BufferedImage avatar) {
+        g.setColor(new Color(0xF6F1E8));
+        g.fillRect(0, 0, WIDTH, HEIGHT);
+        g.setColor(BRAND);
+        g.fillRect(0, 0, 14, HEIGHT);
+        g.setFont(serifBold.deriveFont(280f));
+        g.setColor(new Color(217, 79, 56, 18));
+        g.drawString("?", 1000, 560);
+
+        drawLogo(g, 64, 40, 46);
+        g.setFont(sansBold.deriveFont(24f));
+        g.setColor(new Color(0x1E1A17));
+        g.drawString("ask", 124, 72);
+        g.setFont(sansRegular.deriveFont(20f));
+        g.setColor(new Color(0x6F665E));
+        drawRight(g, "ask.fsk.codes", 1136, 70);
+
+        conversationBody(g, handle, displayName, address, question, answer, avatar,
+                new Color(0xFFFCF8), new Color(0xE4D8C6), BRAND,
+                new Color(0x1E1A17), new Color(0x1E1A17), new Color(0x6F665E),
+                new Color(0x1E1A17), new Color(0xFFFCF8), BRAND,
+                new Color(0x1E1A17), new Color(0x3A332C));
+    }
+
+    private void conversationBody(Graphics2D g, String handle, String displayName, String address, String question,
+                                  String answer, BufferedImage avatar, Color card, Color cardBorder, Color label,
+                                  Color questionColor, Color answerColor, Color muted, Color avatarFill,
+                                  Color initialsColor, Color ring, Color ink, Color addressColor) {
+        RoundRectangle2D.Float questionCard = new RoundRectangle2D.Float(64, 112, 1072, 196, 28, 28);
+        g.setColor(card);
+        g.fill(questionCard);
+        g.setColor(cardBorder);
+        g.setStroke(new BasicStroke(1.5f));
+        g.draw(questionCard);
+
+        g.setFont(sansBold.deriveFont(18f));
+        g.setColor(label);
+        g.drawString("ANONİM SORU", 96, 150);
+        drawBlock(g, question, sansRegular, 32f, 24f, 96, 192, 1008, 3, 1.25f, questionColor);
+
+        drawAvatar(g, 64, 338, 64, avatar, displayName, avatarFill, initialsColor, ring);
+        drawHandle(g, handle, 146, 366, 700, ink, 26f);
+        g.setFont(sansRegular.deriveFont(18f));
+        g.setColor(muted);
+        g.drawString(answer == null || answer.isBlank() ? "Cevap bekleniyor" : "Cevapladı", 146, 392);
+
+        if (answer != null && !answer.isBlank()) {
+            drawBlock(g, answer, serifBold, 34f, 24f, 64, 448, 1072, 3, 1.18f, answerColor);
+        } else {
+            g.setFont(serifBold.deriveFont(34f));
+            g.setColor(muted);
+            g.drawString("Bu soru henüz cevaplanmadı.", 64, 450);
+        }
+
+        g.setFont(fit(g, sansBold, address, 22f, 16f, 1000));
+        float addressWidth = Math.min(1072, g.getFontMetrics().stringWidth(address) + 48);
+        drawPill(g, 64, 556, addressWidth, 46, card, cardBorder);
+        drawAddress(g, address, 88, 586, addressWidth - 48, addressColor, 22f, true);
+    }
+
+    private void drawBlock(Graphics2D g, String text, Font base, float size, float min, float x, float baseline,
+                           float maxWidth, int maxLines, float lineRatio, Color color) {
+        String source = text == null ? "" : text.replace('\r', ' ').replace('\n', ' ');
+        String normalized = displayable(base, source).replaceAll("\\s+", " ").trim();
+        if (normalized.isEmpty() && !source.isBlank()) {
+            normalized = "…";
+        }
+        float current = size;
+        g.setFont(base.deriveFont(current));
+        java.util.List<String> lines = wrapBlock(g, normalized, maxWidth);
+        while (current > min && lines.size() > maxLines) {
+            current -= 2f;
+            g.setFont(base.deriveFont(current));
+            lines = wrapBlock(g, normalized, maxWidth);
+        }
+        if (lines.size() > maxLines) {
+            lines = new java.util.ArrayList<>(lines.subList(0, maxLines));
+            int last = lines.size() - 1;
+            String suffix = " … Devamını oku";
+            String line = lines.get(last);
+            FontMetrics metrics = g.getFontMetrics();
+            while (!line.isEmpty() && metrics.stringWidth(line + suffix) > maxWidth) {
+                int cut = line.offsetByCodePoints(line.length(), -1);
+                line = line.substring(0, cut).stripTrailing();
+            }
+            lines.set(last, line + suffix);
+        }
+        g.setColor(color);
+        float y = baseline;
+        for (String line : lines) {
+            g.drawString(line, x, y);
+            y += current * lineRatio;
+        }
+    }
+
+    private String displayable(Font font, String text) {
+        StringBuilder result = new StringBuilder();
+        text.codePoints().forEach((codePoint) -> {
+            if (Character.isWhitespace(codePoint) || font.canDisplay(codePoint)) {
+                result.appendCodePoint(codePoint);
+            }
+        });
+        return result.toString();
+    }
+
+    private java.util.List<String> wrapBlock(Graphics2D g, String text, float maxWidth) {
+        java.util.List<String> lines = new java.util.ArrayList<>();
+        if (text.isEmpty()) {
+            return lines;
+        }
+        FontMetrics metrics = g.getFontMetrics();
+        StringBuilder current = new StringBuilder();
+        for (String word : text.split(" ")) {
+            String candidate = current.isEmpty() ? word : current + " " + word;
+            if (metrics.stringWidth(candidate) <= maxWidth) {
+                current.setLength(0);
+                current.append(candidate);
+                continue;
+            }
+            if (!current.isEmpty()) {
+                lines.add(current.toString());
+                current.setLength(0);
+            }
+            String rest = word;
+            while (metrics.stringWidth(rest) > maxWidth && rest.codePointCount(0, rest.length()) > 1) {
+                int cut = rest.length();
+                while (cut > 1 && metrics.stringWidth(rest.substring(0, cut)) > maxWidth) {
+                    cut = rest.offsetByCodePoints(cut, -1);
+                }
+                lines.add(rest.substring(0, cut));
+                rest = rest.substring(cut);
+            }
+            current.append(rest);
+        }
+        if (!current.isEmpty()) {
+            lines.add(current.toString());
+        }
+        return lines;
     }
 
     public byte[] render(String username, String displayName, String profileUrl, BufferedImage avatar, Selection selection) {

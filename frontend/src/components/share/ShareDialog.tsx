@@ -7,6 +7,9 @@ import { cn, copyText, displayHost } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { isShareCancellation } from './socialSharing'
+import { ConversationShareCard } from './ConversationShareCard'
+import { conversationCardXShareUrl, conversationCardShareUrl } from './conversationCardOptions'
+import { readProfileCardPreference, writeProfileCardPreference, type ProfileCardTheme } from './profileCardOptions'
 import {
   FORMATS,
   THEMES,
@@ -88,6 +91,8 @@ export function ShareDialog({
       setType(target.initialType && availableTypes.includes(target.initialType) ? target.initialType : availableTypes[0])
       setSelected(new Set(approved.map((m) => m.id)))
       setActive(0)
+      setLegacyFormats(false)
+      setCardTheme(readProfileCardPreference(target.username).theme)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, conversation?.id])
@@ -159,6 +164,10 @@ export function ShareDialog({
     : target.profileUrl
 
   const conversationShare = Boolean(conversation) && type !== 'PROFILE_INVITATION'
+  const [cardTheme, setCardTheme] = useState<ProfileCardTheme>(() => readProfileCardPreference(target.username).theme)
+  const [legacyFormats, setLegacyFormats] = useState(false)
+  const conversationCard = publishedConversationShare && !legacyFormats
+  const cardUrl = publishedConversationShare ? conversationCardShareUrl(publicUrl, cardTheme) : publicUrl
   const shareText = conversationShare
     ? `${target.displayName} profilindeki anonim konuşmaya göz at: ${publicUrl}`
     : `${target.displayName} profiline anonim mesaj gönder: ${target.profileUrl}`
@@ -239,7 +248,9 @@ export function ShareDialog({
   const shareDisabled = rendering || blobs.length === 0 || noSelectedMessages
   const downloadDisabled = rendering || blobs.length === 0
   const shareTextWithoutUrl = shareText.replace(publicUrl, '').trim()
-  const xShareUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(shareTextWithoutUrl)}&url=${encodeURIComponent(publicUrl)}`
+  const xShareUrl = publishedConversationShare
+    ? conversationCardXShareUrl(cardUrl, Boolean(conversation?.answered))
+    : `https://twitter.com/intent/tweet?text=${encodeURIComponent(shareTextWithoutUrl)}&url=${encodeURIComponent(publicUrl)}`
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -251,7 +262,34 @@ export function ShareDialog({
           </DialogDescription>
         </DialogHeader>
 
-        {availableTypes.length > 1 && (
+        {conversationCard && conversation && (
+          <div className="min-w-0 space-y-3">
+            <ConversationShareCard
+              conversationId={conversation.id}
+              username={target.username}
+              theme={cardTheme}
+              onThemeChange={(next: ProfileCardTheme) => {
+                setCardTheme(next)
+                writeProfileCardPreference(target.username, next, readProfileCardPreference(target.username).title)
+              }}
+            />
+            <div className="grid grid-cols-2 gap-2">
+              <Button variant="brand" className="col-span-2" asChild onClick={() => record('X_INTENT')}>
+                <a href={xShareUrl} target="_blank" rel="noopener noreferrer" aria-label="X'te paylaş">
+                  <span className="font-bold" aria-hidden>𝕏</span> X'te paylaş
+                </a>
+              </Button>
+              <Button variant="outline" onClick={() => copy(cardUrl, 'COPY_LINK', 'Bağlantı kopyalandı.')}>
+                <LinkIcon /> Bağlantıyı kopyala
+              </Button>
+              <Button variant="outline" onClick={() => setLegacyFormats(true)}>
+                Diğer paylaşım biçimleri
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {!conversationCard && availableTypes.length > 1 && (
           <div className="scrollbar-none -mx-1 flex gap-2 overflow-x-auto px-1" role="radiogroup" aria-label="Paylaşım içeriği">
             {availableTypes.map((item) => (
               <button
@@ -271,7 +309,7 @@ export function ShareDialog({
           </div>
         )}
 
-        {type === 'SELECTED_MESSAGES' && (
+        {!conversationCard && type === 'SELECTED_MESSAGES' && (
           <fieldset className="max-h-48 space-y-1.5 overflow-y-auto rounded-2xl border border-border p-3">
             <legend className="px-1 text-sm font-semibold">Paylaşılacak mesajlar</legend>
             {approved.map((message) => (
@@ -298,6 +336,11 @@ export function ShareDialog({
           </fieldset>
         )}
 
+        {!conversationCard && (
+        <>
+        {legacyFormats && publishedConversationShare && (
+          <Button variant="ghost" className="w-fit" onClick={() => setLegacyFormats(false)}>Paylaşım kartına dön</Button>
+        )}
         <div className="grid gap-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
           <div className="space-y-4">
             <div>
@@ -413,7 +456,7 @@ export function ShareDialog({
           <Button variant="outline" onClick={() => download()} disabled={downloadDisabled}>
             <Download /> PNG indir
           </Button>
-          <Button variant="outline" onClick={() => copy(publicUrl, 'COPY_LINK', 'Bağlantı kopyalandı.')}>
+          <Button variant="outline" onClick={() => copy(cardUrl, 'COPY_LINK', 'Bağlantı kopyalandı.')}>
             <LinkIcon /> Bağlantıyı kopyala
           </Button>
           <Button variant="outline" onClick={() => copy(shareText, 'COPY_TEXT', 'Paylaşım metni kopyalandı.')}>
@@ -440,6 +483,8 @@ export function ShareDialog({
               <p><strong className="text-foreground">Instagram:</strong> Desteklenen cihazlarda “Paylaş” düğmesi görseli işletim sisteminin paylaşım menüsüne gönderir. Menüde Instagram’ı seçip görseli {format === 'INSTAGRAM_STORY' ? 'hikâyene' : 'gönderine'} ekleyebilirsin. Paylaşım menüsü açılmazsa “PNG indir” ile dosyayı kaydet. Profil bağlantısını hikâyene bağlantı çıkartması olarak ekleyebilirsin.</p>
             )}
           </div>
+        )}
+        </>
         )}
       </DialogContent>
     </Dialog>

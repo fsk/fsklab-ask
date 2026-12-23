@@ -80,28 +80,54 @@ public class OpenGraphService {
     }
 
     public byte[] conversationImage(UUID id) {
+        ProfileShareCardService.Card card = conversationCard(id, null);
+        return card == null ? null : card.png();
+    }
+
+    public ProfileShareCardService.Card conversationCard(UUID id, String theme) {
+        ConversationContent content = publicConversation(id);
+        if (content == null) {
+            return null;
+        }
+        return cards.conversationCard(content.profile(), id.toString(), content.question(), content.answer(),
+                content.revision(), ProfileShareCardOptions.Theme.parse(theme));
+    }
+
+    private record ConversationContent(Profile profile, String question, String answer, String revision) {}
+
+    private ConversationContent publicConversation(UUID id) {
         Conversation conversation = conversations.findById(id).orElse(null);
-        boolean unavailable = conversation == null || !conversation.isPublished();
-        if (unavailable) {
+        if (conversation == null || !conversation.isPublished()) {
             return null;
         }
         Profile profile = profiles.findById(conversation.getProfileId()).orElse(null);
         if (profile == null) {
             return null;
         }
-        List<Line> lines = new ArrayList<>();
+        UserAccount user = users.findById(profile.getUserId()).orElse(null);
+        if (user == null || user.isDeleted()) {
+            return null;
+        }
+        Message question = null;
+        Message answer = null;
         for (Message message : messages.findByConversationIdOrderByPositionAsc(id)) {
-            if (message.isApproved()) {
-                boolean ownerMessage = Message.OWNER.equals(message.getSenderType());
-                String senderName = ownerMessage ? profile.getDisplayName() : "Anonim";
-                lines.add(new Line(senderName, message.getContent()));
+            if (!message.isApproved()) {
+                continue;
+            }
+            if (question == null && message.isAnonymous()) {
+                question = message;
+            }
+            if (answer == null && Message.OWNER.equals(message.getSenderType())) {
+                answer = message;
             }
         }
-        String title = "@" + profile.getUsername();
-        String profileAddress = properties.baseUrl() + "/" + profile.getUsername();
-        String url = displayUrl(profileAddress);
-        BufferedImage avatar = loadAvatar(profile);
-        return renderer.render(title, profile.getDisplayName(), "", url, lines, avatar);
+        if (question == null) {
+            return null;
+        }
+        String answerText = answer == null ? "" : answer.getContent();
+        String revision = question.getModerationRevision() + ":" + (answer == null ? "" : answer.getModerationRevision())
+                + ":" + conversation.getUpdatedAt();
+        return new ConversationContent(profile, question.getContent(), answerText, revision);
     }
 
     public String renderIndex(String path) {
@@ -160,7 +186,7 @@ public class OpenGraphService {
         String base = cards.publicBase();
         Matcher conversationMatcher = CONVERSATION.matcher(path);
         if (conversationMatcher.matches()) {
-            return conversationMeta(path, base, conversationMatcher);
+            return conversationMeta(path, base, conversationMatcher, theme);
         }
 
         Matcher profileMatcher = PROFILE.matcher(path);
@@ -193,33 +219,31 @@ public class OpenGraphService {
         return new Meta(DEFAULT_TITLE, DEFAULT_DESCRIPTION, url, image, DEFAULT_TITLE, url, "website", indexable);
     }
 
-    private Meta conversationMeta(String path, String base, Matcher conversationMatcher) {
+    private Meta conversationMeta(String path, String base, Matcher conversationMatcher, String theme) {
         String username = conversationMatcher.group(1);
         Profile profile = findProfile(username);
         String conversationId = conversationMatcher.group(2);
         UUID id = parseUuid(conversationId);
         boolean targetKnown = profile != null && id != null;
         if (targetKnown) {
-            Conversation conversation = conversations.findById(id).orElse(null);
-            boolean publishedForProfile = conversation != null
-                    && conversation.isPublished()
-                    && conversation.getProfileId().equals(profile.getId());
+            ConversationContent content = publicConversation(id);
+            boolean publishedForProfile = content != null && content.profile().getId().equals(profile.getId());
             if (publishedForProfile) {
-                List<Message> approved = messages.findByConversationIdOrderByPositionAsc(id).stream()
-                        .filter(Message::isApproved).toList();
-                String question = approved.stream().filter(Message::isAnonymous).map(Message::getContent)
-                        .findFirst().orElse("");
-                String answer = approved.stream().filter(m -> Message.OWNER.equals(m.getSenderType()))
-                        .map(Message::getContent).findFirst().orElse(null);
-                boolean unanswered = answer == null;
+                ProfileShareCardOptions.Theme selected = ProfileShareCardOptions.Theme.parse(theme);
+                boolean unanswered = content.answer().isBlank();
                 String description = unanswered
-                        ? "Anonim: " + shorten(question, 180)
-                        : "Anonim: " + shorten(question, 110) + " — " + profile.getDisplayName() + ": "
-                        + shorten(answer, 110);
-                String title = profile.getDisplayName() + " anonim bir mesajı yanıtladı · Ask";
-                String url = base + "/" + profile.getUsername() + "/c/" + id;
-                String image = base + "/api/og/conversations/" + id + ".png";
-                return new Meta(title, description, url, image, title, url, "article", true);
+                        ? "Anonim: " + shorten(content.question(), 180)
+                        : "Anonim: " + shorten(content.question(), 110) + " — " + profile.getDisplayName() + ": "
+                        + shorten(content.answer(), 110);
+                String title = unanswered
+                        ? "@" + profile.getUsername() + " anonim bir soru aldı · Ask"
+                        : "Anonim bir soruyu cevapladım. · @" + profile.getUsername();
+                String canonical = base + "/" + profile.getUsername() + "/c/" + id;
+                String url = theme == null ? canonical : canonical + "?theme=" + selected.id();
+                String image = base + "/api/og/conversations/" + id + ".png?theme=" + selected.id()
+                        + "&v=" + cards.conversationFingerprint(profile, id.toString(), content.question(), content.answer(), content.revision());
+                String alt = "@" + profile.getUsername() + " için soru ve cevap paylaşım kartı";
+                return new Meta(title, description, url, image, alt, canonical, "article", true);
             }
         }
         String url = base + path;
